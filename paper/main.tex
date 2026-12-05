@@ -48,10 +48,9 @@ Concept Drift, Cybersecurity, Device-Network Identity, Explainable AI, FinTech, 
 %    drift evaluation, drift adaptation strategy, SHAP temporal explainability + latency benchmarking.
 
 \section{Related Work}
-% 1. ML/DL for financial fraud detection.
-% 2. Device and network identity telemetry in cybersecurity.
-% 3. Concept drift adaptation and explainable AI in fraud/intrusion detection.
-% 4. Comparative Research Gap Table.
+Machine learning for digital payment fraud must address severe class imbalance, evolving adversary tactics, and sequential dependencies \cite{lucas2020credit}. Foundational concept-drift research organizes adaptation into detection, understanding, and update stages \cite{lu2018learning}, while fraud-specific studies quantify day-by-day dataset shift \cite{lucas2019dataset} and trigger incremental updates via ADWIN \cite{yelleti2025rosfd}.
+
+On the IEEE-CIS benchmark, recent studies explore heterogeneous device/account graphs \cite{hari2026rghgnn}, multi-agent risk policies \cite{ogunsusi2026trusted}, and cost-dependent thresholding \cite{ramirez2026cost}. In parallel, SHAP \cite{lundberg2017unified} has been applied to Bangladesh digital banking benchmarks \cite{swaqeeb2026explainable}, while recent analysis shows that explanation fidelity itself can degrade under data shift \cite{ozechi2026explainability}. However, existing work does not jointly evaluate cross-layer device-network identity ablations, chronological drift adaptation, SHAP attribution shift, and real-time inference latency in a single reproducible framework.
 
 \section{Proposed Methodology}
 \subsection{Threat Model and Feature Taxonomy}
