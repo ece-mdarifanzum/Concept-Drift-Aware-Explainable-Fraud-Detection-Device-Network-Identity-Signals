@@ -1,0 +1,83 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{Concept-Drift-Aware and Explainable Digital Payment Fraud Detection Using Device-Network Identity Signals}
+
+\author{\IEEEauthorblockN{1\textsuperscript{st} Md. Arif Anzum}
+\IEEEauthorblockA{\textit{Department of Electronics and Telecommunication Engineering} \\
+\textit{University Name}\\
+Dhaka, Bangladesh \\
+email@example.com}
+\and
+\IEEEauthorblockN{2\textsuperscript{nd} Supervisor Name}
+\IEEEauthorblockA{\textit{Department of Electronics and Telecommunication Engineering} \\
+\textit{University Name}\\
+Dhaka, Bangladesh \\
+supervisor@example.com}
+}
+
+\maketitle
+
+\begin{abstract}
+% Single paragraph (150-200 words), no citations, no equations, no undefined acronyms.
+% State: digital payment fraud + temporal concept drift problem, role of device-network identity signals,
+% proposed drift-aware + explainable framework, chronological evaluation on IEEE-CIS, and headline quantitative gain.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Concept Drift, Cybersecurity, Device-Network Identity, Explainable AI, FinTech, Fraud Detection
+\end{IEEEkeywords}
+
+\section{Introduction}
+% 1. Growth of digital payments and FinTech network attack surface.
+% 2. Why static models fail under temporal concept drift and why black-box alerts hinder SOC triage.
+% 3. Specific contributions (3-4 bullet points): cross-layer device-network features, leakage-free chronological
+%    drift evaluation, drift adaptation strategy, SHAP temporal explainability + latency benchmarking.
+
+\section{Related Work}
+% 1. ML/DL for financial fraud detection.
+% 2. Device and network identity telemetry in cybersecurity.
+% 3. Concept drift adaptation and explainable AI in fraud/intrusion detection.
+% 4. Comparative Research Gap Table.
+
+\section{Proposed Methodology}
+\subsection{Threat Model and Feature Taxonomy}
+% Separate Transaction Core vs. Device-Network Identity Signals vs. Temporal Velocity Features.
+
+\subsection{Leakage-Free Chronological Pipeline and Drift Adaptation}
+% Formalize chronological windows W_1, ..., W_T, drift detection/retraining rule, and threshold calibration.
+
+\subsection{Explainability and Latency Formulation}
+% SHAP attribution across drift windows and per-transaction inference latency measurement.
+
+\section{Experimental Setup}
+% Dataset (IEEE-CIS transaction + identity tables), strict chronological splits, baselines,
+% hyperparameters, multi-seed protocol, and metrics (PR-AUC, MCC, F1, Recall@Fixed-FPR, Latency).
+
+\section{Results and Discussion}
+% 1. Ablation: Transaction-only vs. Device-Network-only vs. Combined.
+% 2. Temporal drift curves across future test windows (Static vs. Adaptive).
+% 3. Statistical significance (Wilcoxon / Friedman) across seeds/windows.
+% 4. SHAP temporal attribution shift and inference latency analysis.
+% 5. Limitations and threats to validity.
+
+\section{Conclusion}
+% Concise summary of findings and future directions for FinTech network security.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

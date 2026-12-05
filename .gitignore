@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Data & Large Artifacts (do not commit raw datasets or proprietary FinTech logs)
+data/raw/
+data/processed/
+*.csv.gz
+*.parquet
+*.zip
+*.pkl
+*.joblib
+*.pt
+*.pth
+
+# Keep small tracking CSVs in notes/
+!notes/*.csv
+
+# LaTeX build artifacts
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/*.toc
+paper/*.fls
+paper/*.fdb_latexmk
+paper/*.synctex.gz
+
+# Secrets / Environment
+.env
+.env.*
+*.key
+*.pem
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

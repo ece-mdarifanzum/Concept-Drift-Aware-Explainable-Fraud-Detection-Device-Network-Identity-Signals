@@ -1,0 +1,20 @@
+experiment:
+  name: ieee_cis_concept_drift_baseline
+  seeds: [42, 101, 202, 303, 404]
+
+data:
+  dataset: ieee-cis
+  raw_dir: data/raw
+  time_column: TransactionDT
+  target_column: isFraud
+  n_chronological_windows: 6
+  train_windows: 2
+  val_windows: 1
+
+feature_groups:
+  include_transaction: true
+  include_device_network_identity: true
+
+evaluation:
+  primary_metrics: [pr_auc, mcc, f1, recall_at_1pct_fpr]
+  measure_inference_latency: true
