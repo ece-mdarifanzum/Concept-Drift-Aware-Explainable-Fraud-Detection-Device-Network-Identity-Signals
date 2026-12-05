@@ -12,6 +12,8 @@ def format_summary_latex(summary_df: pd.DataFrame) -> str:
         r"\centering",
         r"\caption{Chronological Performance, Latency, and Statistical Comparison Across Feature Ablations and Drift Strategies}",
         r"\label{tab:main_results}",
+        r"\scriptsize",
+        r"\renewcommand{\arraystretch}{0.88}",
         r"\begin{tabular}{llccccc}",
         r"\toprule",
         r"Strategy & Feature Mode & Model & PR-AUC ($\mu \pm \sigma$) & MCC ($\mu \pm \sigma$) & Latency (ms/tx) & $p$-val vs. Tx-Only \\",

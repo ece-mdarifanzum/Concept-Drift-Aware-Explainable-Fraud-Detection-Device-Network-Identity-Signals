@@ -9,6 +9,10 @@
 \usepackage{xcolor}
 \usepackage{booktabs}
 
+\setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+
 \def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
 
@@ -32,7 +36,7 @@ supervisor@example.com}
 \maketitle
 
 \begin{abstract}
-Digital payment gateways and mobile financial services rely heavily on device, session, and network identity signals to detect unauthorized transactions under strict real-time latency constraints. However, adversary tactics evolve continuously, causing static fraud classifiers to degrade under temporal concept drift while black-box explanations lose consistency across deployment windows. This paper presents a leakage-free, chronological evaluation framework integrating cross-layer device-network identity telemetry with temporal drift adaptation and TreeSHAP explainability. Evaluated across 590,540 transactions from the IEEE-CIS Fraud Detection benchmark over six strictly time-ordered windows and five random seeds, sliding-window LightGBM achieves a mean PR-AUC of 0.4904, ROC-AUC of 0.8841, and MCC of 0.4484 at 0.0068 ms per transaction, significantly outperforming static deployment (Wilcoxon $p = 0.0051$) and recovering +0.0323 PR-AUC and +0.0397 ROC-AUC in the final test window. Furthermore, unlabeled score-level Population Stability Index monitoring fails to trigger retraining under subtle conditional drift, whereas SHAP attribution tracking reveals sharp importance shifts toward causal 24-hour card velocity and identity-completeness signals.
+Digital payment gateways and mobile financial services rely heavily on device, session, and network identity signals to detect unauthorized transactions under strict real-time latency constraints. However, adversary tactics evolve continuously, causing static fraud classifiers to degrade under temporal concept drift while black-box explanations lose consistency across deployment windows. This paper presents a leakage-free, chronological evaluation framework integrating cross-layer device-network identity telemetry with temporal drift adaptation and TreeSHAP explainability. Evaluated across 590,540 transactions from the IEEE-CIS Fraud Detection benchmark over six strictly time-ordered windows and five random seeds, sliding-window LightGBM achieves a mean PR-AUC of 0.4904, ROC-AUC of 0.8841, and MCC of 0.4484 at 0.0068~ms per transaction, significantly outperforming static deployment (Wilcoxon $p = 0.0051$) and recovering +0.0323 PR-AUC and +0.0397 ROC-AUC in the final test window while holding validation-calibrated false-positive rates near 2.0\%. Furthermore, unlabeled score-level Population Stability Index monitoring fails to trigger retraining under subtle conditional drift ($\text{PSI} \le 0.0115$), whereas SHAP attribution tracking reveals sharp importance shifts across causal 24-hour device/card velocity and identity-completeness signals.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -40,22 +44,32 @@ Concept Drift, Cybersecurity, Device-Network Identity, Explainable AI, FinTech, 
 \end{IEEEkeywords}
 
 \section{Introduction}
-Modern financial technology (FinTech) ecosystems process high-throughput digital payments across heterogeneous cellular, Wi-Fi, and cloud-edge networks. Alongside transaction amounts and payment card metadata, payment gateways inspect device- and network-layer telemetry—such as device fingerprints, browser/OS signatures, proxy/email domain mismatches, and short-horizon entity velocities—to identify compromised accounts and automated fraud rings.
+Modern financial technology (FinTech) ecosystems, spanning mobile financial services (MFS), online banking portals, and card-not-present (CNP) payment gateways, process high-throughput transactions across heterogeneous cellular, Wi-Fi, and cloud-edge communication networks. Alongside transaction amounts and payment card metadata, security-aware payment gateways inspect device- and network-layer telemetry—including device fingerprints, browser and operating-system signatures, proxy/email domain mismatches, and short-horizon entity velocities—to identify compromised credentials and coordinated fraud rings before settlement.
 
-Despite strong offline benchmark accuracy, production FinTech fraud detectors face three practical engineering challenges: (1) \textit{temporal concept drift}, where adversaries adapt device spoofing and transaction patterns over time, invalidating random train/test splits; (2) \textit{silent drift-monitor blind spots}, where unlabeled score distributions appear stable even as conditional fraud behavior shifts; and (3) \textit{operational interpretability and latency}, requiring transparent feature attributions for security analysts alongside sub-millisecond per-transaction inference.
+Despite promising offline benchmark scores reported in prior literature, operational FinTech fraud detectors confront three persistent engineering failures in live telecommunication-backed payment environments:
+\begin{enumerate}
+    \item \textit{Temporal Concept Drift and Evaluation Leakage:} Adversaries continually rotate spoofed devices, headless browsers, and transaction bursts. Evaluating classifiers via random train/test shuffling leaks future temporal context and substantially overestimates generalization compared to chronological deployment.
+    \item \textit{Silent Drift-Monitor Blind Spots:} Production monitoring pipelines frequently rely on unlabeled prediction-score drift metrics such as the Population Stability Index (PSI). When conditional fraud mechanisms shift without altering the marginal score histogram, score-level monitors fail to trigger timely model updates.
+    \item \textit{Operational Interpretability and Latency Budgets:} Financial regulators and Security Operations Center (SOC) analysts require per-alert feature attributions (e.g., SHAP) to audit blocked transactions, while inline authorization pipelines demand sub-millisecond per-transaction inference latency and strict false-positive rate (FPR) control to avoid blocking legitimate customers.
+\end{enumerate}
 
-To address these gaps, this work makes four contributions:
+To address these gaps simultaneously, we design and empirically validate a unified, leakage-free chronological framework on the 590,540-transaction IEEE-CIS benchmark. Our key contributions are summarized as follows:
 \begin{itemize}
-    \item We formulate a leakage-free, strictly chronological evaluation pipeline on 590,540 IEEE-CIS transactions that separates 391 core transaction attributes from 46 device-network identity signals (including causal 24-hour entity velocities and identity completeness indicators).
-    \item We benchmark static, sliding-window, and score-PSI drift-triggered update policies across four model families and five random seeds using imbalance-aware PR-AUC, MCC, F1, ROC-AUC, and Wilcoxon signed-rank tests.
-    \item We empirically uncover a critical limitation of unlabeled score-PSI triggers ($\text{PSI} \le 0.0096$) under real concept drift, demonstrating why periodic sliding-window updates significantly outperform static models ($p = 0.0051$).
-    \item We quantify per-transaction inference latency (0.0028--0.0068~ms/tx for boosted trees) and track TreeSHAP attribution shift between early and late deployment windows.
+    \item \textbf{Cross-Layer Feature Taxonomy \& Causal Signals:} We partition 437 modeled attributes into 391 core transaction features and 46 device-network identity signals, introducing six strictly causal telemetry indicators—including future-leakage-free 24-hour device and card velocities, identity completeness counts, and email domain mismatches.
+    \item \textbf{Leakage-Free Chronological Drift Benchmark:} We evaluate static, periodic sliding-window, and unlabeled score-PSI drift-triggered update policies across four model families (LightGBM, XGBoost, Random Forest, Logistic Regression) and five random seeds using PR-AUC, MCC, F1, ROC-AUC, Recall at a 2\% validation-calibrated FPR, and Wilcoxon signed-rank tests.
+    \item \textbf{Empirical Discovery of Score-PSI Blind Spots:} We demonstrate that sliding-window retraining achieves statistically significant gains over static models across all tree ensembles ($p = 0.0051$), improving final-window LightGBM ROC-AUC from $0.8589$ to $0.8986$, whereas unlabeled score-PSI ($\text{PSI} \le 0.0115$) fails to trigger updates despite measurable conditional drift.
+    \item \textbf{Sub-Millisecond Latency \& SHAP Shift Audit:} We verify inline latency of $0.0028$--$0.0068$~ms/tx for boosted trees and quantify Window~$W_3 \rightarrow W_5$ TreeSHAP attribution shifts, revealing how fraud reliance migrates from early device velocity and \texttt{M4} indicators toward causal card velocity, identity missingness, and \texttt{V91}/\texttt{C5} signatures.
 \end{itemize}
 
 \section{Related Work}
-Machine learning for digital payment fraud must address severe class imbalance, evolving adversary tactics, and sequential dependencies \cite{lucas2020credit}. Foundational concept-drift research organizes adaptation into detection, understanding, and update stages \cite{lu2018learning}, while fraud-specific studies quantify day-by-day dataset shift \cite{lucas2019dataset} and trigger incremental updates via ADWIN \cite{yelleti2025rosfd}.
+\subsection{Machine Learning and Concept Drift in Payment Fraud}
+Machine learning for electronic payment fraud must overcome extreme class imbalance, evolving adversarial tactics, and sequential transaction dependencies \cite{lucas2020credit}. In the broader streaming data literature, Lu et al.\ \cite{lu2018learning} establish a three-stage taxonomy comprising drift detection, drift understanding, and drift adaptation. Focusing specifically on card fraud, Lucas et al.\ \cite{lucas2019dataset} quantify day-by-day dataset shift via pairwise day classifiers and agglomerative clustering, incorporating shift distances as auxiliary features. More recently, Yelleti \cite{yelleti2025rosfd} proposes ROSFD, pairing offline warm-start initialization with ADWIN, DDM, and EDDM drift detectors to trigger Adaptive Random Forest updates only when required. However, these studies do not isolate cross-layer device-network telemetry or audit explanation stability alongside inference latency.
 
-On the IEEE-CIS benchmark, recent studies explore heterogeneous device/account graphs \cite{hari2026rghgnn}, multi-agent risk policies \cite{ogunsusi2026trusted}, and cost-dependent thresholding \cite{ramirez2026cost}. In parallel, SHAP \cite{lundberg2017unified} has been applied to Bangladesh digital banking benchmarks \cite{swaqeeb2026explainable}, while recent analysis shows that explanation fidelity itself can degrade under data shift \cite{ozechi2026explainability}. Table~\ref{tab:lit_gap} contrasts prior studies against our unified cross-layer framework, highlighting the absence of joint device-network ablations, drift adaptation, SHAP shift tracking, and sub-millisecond latency profiling in prior work.
+\subsection{Device-Network Identity and Graph Signals}
+Shared accounts, devices, and network endpoints provide critical relational evidence against camouflaged financial fraud. On the IEEE-CIS benchmark, Hari et al.\ \cite{hari2026rghgnn} introduce RGH-GNN, weighting heterogeneous graph message passing with supervised LightGBM risk scores to reach an AUC-ROC of $0.914$. Ogunsusi et al.\ \cite{ogunsusi2026trusted} integrate heterogeneous risk, behavioral, and data-trust signals within a multi-agent orchestration layer evaluated on Home Credit and IEEE-CIS (achieving $0.9366$ recall and $0.9474$ ROC-AUC). While demonstrating the value of identity and multi-source signals, neither study benchmarks chronological window-by-window drift decay, causal velocity ablations, or per-transaction latency.
+
+\subsection{Explainable AI and Operational Thresholding}
+Post-hoc interpretability via SHAP \cite{lundberg2017unified} has become standard for regulatory transparency in financial risk models. Swaqeeb \cite{swaqeeb2026explainable} integrates chronological splits, Platt calibration, and SHAP on the synthetic PaySim mobile-money benchmark for Bangladesh's digital banking context (LightGBM/XGBoost PR-AUC $0.5658$, ROC-AUC $0.9068$), explicitly noting PaySim's lack of real device-network identity fields. Ramirez et al.\ \cite{ramirez2026cost} examine chronological Bayes Minimum Risk thresholding on IEEE-CIS, reducing total simulated cost by $50.16\%$ over a fixed $0.5$ cutoff. Critically, Ozechi \cite{ozechi2026explainability} investigates explanation fidelity under covariate shift on IEEE-CIS via ExIFFI, concluding that explanation quality must be monitored independently alongside predictive accuracy. Table~\ref{tab:lit_gap} summarizes how our work unifies these isolated strands into one reproducible framework.
 
 \begin{table}[t]
 \centering
@@ -81,31 +95,43 @@ Ozechi \cite{ozechi2026explainability} & IEEE-CIS & No & Retrain & ExIFFI & No \
 
 \section{Proposed Methodology}
 \subsection{Threat Model and Cross-Layer Feature Taxonomy}
-We consider a real-time digital payment gateway operating over heterogeneous client devices and network connections, where adversaries evolve device fingerprints, proxy/browser environments, and transaction velocities over time. Fig.~\ref{fig:architecture} illustrates the end-to-end leakage-free pipeline. Excluding identifiers (\texttt{TransactionID}), timestamp (\texttt{TransactionDT}), and target (\texttt{isFraud}), all features are partitioned into: (i) \textit{Transaction Core} attributes (391 features: amount, card metadata, product code, billing/distance, and Vesta counts \texttt{C}/\texttt{D}/\texttt{M}/\texttt{V}), and (ii) \textit{Device-Network Identity Signals} (46 features: \texttt{DeviceType}, \texttt{DeviceInfo}, \texttt{id\_01}--\texttt{id\_38}, and six strictly causal derived signals).
+We consider a real-time digital payment gateway operating over heterogeneous client devices and communication links, where adversaries adapt device fingerprints, headless/proxy clients, email identities, and short-term burst velocities over time. Fig.~\ref{fig:architecture} illustrates our end-to-end leakage-free architecture. Excluding identifiers (\texttt{TransactionID}), timestamp (\texttt{TransactionDT}), and target (\texttt{isFraud}), all features are partitioned into two disjoint cross-layer groups:
+\begin{itemize}
+    \item \textbf{Transaction Core (391 features):} Payment amount (\texttt{TransactionAmt}), product code (\texttt{ProductCD}), card metadata (\texttt{card1}--\texttt{card6}), billing/distance (\texttt{addr1}--\texttt{addr2}, \texttt{dist1}--\texttt{dist2}), email domains (\texttt{P\_emaildomain}, \texttt{R\_emaildomain}), and Vesta engineered counts and latent descriptors (\texttt{C1}--\texttt{C14}, \texttt{D1}--\texttt{D15}, \texttt{M1}--\texttt{M9}, \texttt{V1}--\texttt{V339}).
+    \item \textbf{Device-Network Identity Signals (46 features):} Raw telemetry (\texttt{DeviceType}, \texttt{DeviceInfo}, and identity fields \texttt{id\_01}--\texttt{id\_38}) augmented with six strictly causal derived features designed to capture spoofing and velocity anomalies without future leakage.
+\end{itemize}
 
 \begin{figure*}[t]
     \centering
-    \includegraphics[width=0.95\textwidth]{../results/ieee_cis/fig_architecture.png}
+    \includegraphics[width=0.86\textwidth]{../results/ieee_cis/fig_architecture.png}
     \caption{End-to-end leakage-free cross-layer architecture integrating causal device-network features, chronological windowing, drift adaptation, and TreeSHAP auditing.}
     \label{fig:architecture}
 \end{figure*}
 
-To prevent future or tie-timestamp leakage, causal 24-hour entity velocity for an entity key $e_i$ (e.g., \texttt{DeviceInfo} or \texttt{card1}) at time $t_i$ with lookback $\Delta = 86{,}400$~s counts only strictly earlier transactions:
+To prevent future or tie-timestamp leakage when computing short-horizon entity velocities, our causal 24-hour entity velocity for an entity key $e_i$ (instantiated separately for \texttt{DeviceInfo} as \texttt{dn\_device\_velocity\_24h} and \texttt{card1} as \texttt{dn\_card\_velocity\_24h}) at timestamp $t_i$ with lookback $\Delta = 86{,}400$~s counts only transactions with strictly earlier timestamps:
 \begin{equation}
 v_{\Delta}(e_i, t_i) = \left| \left\{ j : e_j = e_i \ \land \ t_i - \Delta \le t_j < t_i \right\} \right|.
 \end{equation}
-We also derive identity completeness count (\texttt{dn\_identity\_missing\_count}), identity presence (\texttt{dn\_has\_identity}), mobile indicator (\texttt{dn\_is\_mobile}), and payer--recipient email domain mismatch (\texttt{dn\_email\_domain\_mismatch}).
+We further compute four per-transaction identity telemetry indicators: identity missingness count \texttt{dn\_identity\_missing\_count} (number of missing entries across \texttt{DeviceType}, \texttt{DeviceInfo}, \texttt{id\_01}--\texttt{id\_38}), identity availability flag \texttt{dn\_has\_identity}, mobile client indicator \texttt{dn\_is\_mobile}, and payer--recipient email domain mismatch \texttt{dn\_email\_domain\_mismatch}.
 
 \subsection{Leakage-Free Chronological Pipeline and Drift Adaptation}
-All 590,540 records are sorted strictly by \texttt{TransactionDT} and partitioned into $W = 6$ non-overlapping chronological windows $\{W_0, \dots, W_5\}$ ($\approx 98{,}423$ transactions per window, overall fraud rate $3.50\%$). All median imputers, categorical encoders, and target-FPR probability thresholds ($\text{FPR} \le 0.02$) are fitted strictly on training and preceding validation windows (Fig.~\ref{fig:alg_drift}). We compare three update policies across test windows $W_3, W_4, W_5$:
+All 590,540 records are sorted strictly by \texttt{TransactionDT} and partitioned into $W = 6$ non-overlapping chronological windows $\{W_0, \dots, W_5\}$ ($98{,}423$--$98{,}424$ transactions per window, overall fraud rate $3.50\%$). For any active training window slice $\mathcal{W}_{\text{train}}$, numeric median imputers and ordinal categorical dictionaries (mapping unseen categories in future windows to $-1$) are fitted exclusively on $\mathcal{W}_{\text{train}}$, ensuring zero distributional leakage from validation or future test data.
+
+To enforce realistic operational alert budgets without peeking at test labels, the decision threshold $\tau_\alpha$ is calibrated exclusively on the preceding validation window $W_{\text{val}}$ to satisfy a target negative false-positive rate $\alpha = 0.02$:
+\begin{equation}
+\tau_{\alpha} = \operatorname{clip}\!\left(Q_{1-\alpha}\!\left(\left\{\hat{y}_i : y_i = 0,\ i \in W_{\text{val}}\right\}\right),\ 0.05,\ 0.95\right),
+\end{equation}
+where $Q_{1-\alpha}$ denotes the $(1-\alpha)$-quantile of validation scores on legitimate transactions.
+
+As formalized in Fig.~\ref{fig:alg_drift}, we compare three update policies across sequential future test windows $W_3, W_4, W_5$:
 \begin{enumerate}
-    \item \textbf{Static:} Trained once on $[W_0, W_1]$ (validated on $W_2$) and evaluated without updates on $W_3, W_4, W_5$.
-    \item \textbf{Sliding Window:} Retrained before each future window $W_t$ using the most recent two windows and validated on $W_{t-1}$.
-    \item \textbf{Drift-Triggered:} Monitors unlabeled score-level Population Stability Index (PSI) between validation reference scores $P_{\text{ref}}$ and incoming scores $P_t$ across $B = 10$ probability bins:
+    \item \textbf{Static:} Trained once on $[W_0, W_1]$ with threshold calibrated on $W_2$, then frozen across $W_3, W_4, W_5$.
+    \item \textbf{Sliding Window:} Retrained prior to each future window $W_t$ ($t > 3$) on the most recent two windows $[W_{t-3}, W_{t-2}]$ and calibrated on $W_{t-1}$.
+    \item \textbf{Drift-Triggered:} Monitors the unlabeled Population Stability Index (PSI) between the validation score histogram $P_{\text{ref}}$ and the incoming window score histogram $P_t$ across $B = 10$ uniform probability bins:
     \begin{equation}
     \text{PSI}(P_{\text{ref}}, P_t) = \sum_{b=1}^{B} \left(p_{t,b} - p_{\text{ref},b}\right) \ln \left(\frac{p_{t,b}}{p_{\text{ref},b}}\right),
     \end{equation}
-    triggering retraining only when $\text{PSI} \ge 0.10$.
+    triggering model and preprocessor retraining only when $\text{PSI}(P_{\text{ref}}, P_t) \ge 0.10$.
 \end{enumerate}
 
 \begin{figure}[t]
@@ -136,23 +162,38 @@ All 590,540 records are sorted strictly by \texttt{TransactionDT} and partitione
 \label{fig:alg_drift}
 \end{figure}
 
-\subsection{Explainability, Metrics, and Latency Formulation}
-Under severe class imbalance, accuracy is misleading; therefore we evaluate PR-AUC, ROC-AUC, F1, and Matthews Correlation Coefficient (MCC):
+\subsection{Metrics, Explainability, and Latency Formulation}
+Because legitimate transactions constitute $96.5\%$ of the dataset, accuracy is uninformative. We therefore evaluate Precision--Recall AUC (PR-AUC), ROC-AUC, Precision, Recall, FPR, F1, and the Matthews Correlation Coefficient (MCC):
 \begin{equation}
 \text{MCC} = \frac{\text{TP}\cdot\text{TN} - \text{FP}\cdot\text{FN}}{\sqrt{(\text{TP}+\text{FP})(\text{TP}+\text{FN})(\text{TN}+\text{FP})(\text{TN}+\text{FN})}}.
 \end{equation}
-To satisfy operational latency budgets and audit explanation drift, we measure wall-clock inference latency (ms/tx) and compute mean absolute TreeSHAP attributions \cite{lundberg2017unified} on early ($W_3$) versus late ($W_5$) test windows.
+Per-transaction inference latency is recorded via wall-clock timing over the batch prediction call normalized by window cardinality:
+\begin{equation}
+L_{\text{tx}} = \frac{t_{\text{end}} - t_{\text{start}}}{|W_t|} \times 1000 \quad [\text{ms/tx}].
+\end{equation}
+To audit how fraud indicators evolve over time, we compute mean absolute TreeSHAP attributions \cite{lundberg2017unified} over $300$ samples from the earliest ($W_3$) and latest ($W_5$) test windows for combined-feature tree models.
 
 \section{Experimental Setup}
-Experiments use the public IEEE-CIS Fraud Detection benchmark (transaction and identity tables joined on \texttt{TransactionID}). We evaluate three feature ablations (\texttt{transaction\_only}, \texttt{device\_network\_only}, \texttt{combined}) across five random seeds ($\{42, 101, 202, 303, 404\}$) using Logistic Regression, Random Forest, LightGBM, and XGBoost (with $0.8$ row/column subsampling in boosted trees to capture seed variance). Pairwise statistical significance is tested using the Wilcoxon signed-rank test across seed-window pairs ($N=15$).
+Experiments are conducted on the IEEE-CIS Fraud Detection benchmark joining \texttt{train\_transaction.csv} and \texttt{train\_identity.csv} on \texttt{TransactionID} ($590{,}540$ rows, $440$ columns after causal signal derivation; $3.499\%$ overall fraud rate). Test windows exhibit realistic temporal variation in fraud prevalence: $W_3$ ($98{,}423$ rows, $3.745\%$ fraud), $W_4$ ($98{,}423$ rows, $3.745\%$ fraud), and $W_5$ ($98{,}423$ rows, $3.451\%$ fraud).
+
+We evaluate four distinct model families across all three feature ablations (\texttt{transaction\_only}, \texttt{device\_network\_only}, \texttt{combined}) and three drift policies over five random seeds ($\{42, 101, 202, 303, 404\}$), yielding $36$ configurations and $180$ multi-window runs:
+\begin{itemize}
+    \item \textbf{LightGBM:} $200$ trees, learning rate $0.05$, $31$ leaves, $0.8$ row and column subsampling, class weighting via \texttt{scale\_pos\_weight}.
+    \item \textbf{XGBoost:} $200$ histogram trees (\texttt{hist}), max depth $6$, learning rate $0.05$, $0.8$ row and column subsampling, \texttt{scale\_pos\_weight}.
+    \item \textbf{Random Forest:} $80$ trees, max depth $10$, $0.25$ bootstrap sample ratio, \texttt{balanced\_subsample} class weights.
+    \item \textbf{Logistic Regression:} Standardized features with L-BFGS solver ($\text{max\_iter}=60$, $\text{tol}=10^{-2}$) and balanced class weights.
+\end{itemize}
+Statistical significance between paired strategies or feature modes is assessed using two-sided Wilcoxon signed-rank tests across aligned seed--window pairs ($N=15$). Reproducibility and leakage resistance are verified via nine automated unit tests covering chronological ordering, tie-free causal velocity, and train-only preprocessing.
 
 \section{Results and Discussion}
 \subsection{Overall Benchmark, Drift Adaptation, and Latency}
-Table~\ref{tab:main_results} summarizes mean performance, inference latency, and Wilcoxon significance across all 36 strategy--ablation--model configurations. Sliding-window LightGBM with combined features achieves the highest overall PR-AUC ($0.4904 \pm 0.0130$) and ROC-AUC ($0.8841$), followed by sliding-window LightGBM on transaction-only features ($0.4883 \pm 0.0102$) and sliding-window XGBoost ($0.4834 \pm 0.0156$). Across all three tree ensembles (LightGBM, XGBoost, and Random Forest), sliding-window adaptation significantly outperforms static deployment ($p = 0.0051$, Table~\ref{tab:window_drift}).
+Table~\ref{tab:main_results} reports mean PR-AUC, MCC, inference latency, and Wilcoxon $p$-values across all 36 configurations. Sliding-window LightGBM with combined features achieves the highest overall PR-AUC ($0.4904 \pm 0.0130$) and ROC-AUC ($0.8841$), followed by sliding-window LightGBM on transaction-only features ($0.4883 \pm 0.0102$) and sliding-window XGBoost ($0.4834 \pm 0.0156$). Crucially, sliding-window adaptation significantly outperforms static deployment across all three tree ensembles—LightGBM, XGBoost, and Random Forest ($p = 0.0051$ for each, Table~\ref{tab:window_drift}).
 
 \input{tables/tab_main_results}
 
-Table~\ref{tab:window_drift} and Fig.~\ref{fig:drift_curves} detail window-by-window progression ($W_3 \rightarrow W_5$) for combined features. Static LightGBM degrades from ROC-AUC $0.8690$ ($W_3$) to $0.8589$ ($W_5$), and static XGBoost drops from $0.8690$ to $0.8567$, while Logistic Regression collapses in $W_5$ (PR-AUC $0.1643$). Conversely, sliding-window LightGBM climbs to PR-AUC $0.5048$ and ROC-AUC $0.8986$ in $W_5$ ($+0.0323$ PR-AUC and $+0.0397$ ROC-AUC over static), and sliding-window XGBoost reaches $0.4944$ PR-AUC ($0.8921$ ROC-AUC). Notably, \texttt{drift\_triggered} ($\text{PSI} \ge 0.10$) never triggered retraining ($\text{retrains} = 1$) because unlabeled prediction-score PSI remained between $0.0042$ and $0.0115$, confirming \cite{ozechi2026explainability} that score stability can conceal conditional concept drift.
+Table~\ref{tab:window_drift} and Fig.~\ref{fig:drift_curves} detail window-by-window dynamics across $W_3 \rightarrow W_5$ for combined features. Under static deployment, LightGBM drops from ROC-AUC $0.8690$ ($W_3$) to $0.8589$ ($W_5$), and XGBoost drops from $0.8690$ to $0.8567$, while linear Logistic Regression suffers severe non-stationary collapse in $W_5$ (PR-AUC falling from $0.3973$ in $W_4$ to $0.1643$ in $W_5$, MCC $0.2768$). In contrast, sliding-window retraining recovers and improves generalization steadily, lifting LightGBM in $W_5$ to PR-AUC $0.5048$ and ROC-AUC $0.8986$ ($+0.0323$ PR-AUC and $+0.0397$ ROC-AUC over static) and lifting XGBoost to $0.4944$ PR-AUC ($0.8921$ ROC-AUC).
+
+Validation-calibrated FPR control also benefits directly from periodic retraining. Across $W_3$--$W_5$ (combined mode), sliding-window LightGBM maintains mean $\text{FPR} = 0.0201$ (matching the $2.0\%$ budget) while raising mean Recall from $0.4417$ (static) to $0.4680$; similarly, XGBoost Recall increases from $0.4286$ ($\text{FPR}=0.0167$) to $0.4606$ ($\text{FPR}=0.0198$), and Random Forest Recall rises from $0.3632$ to $0.3984$. Meanwhile, \texttt{drift\_triggered} ($\text{PSI} \ge 0.10$) never triggered a single retrain ($\text{retrains} = 1$) across any model because unlabeled score-level PSI remained between $0.0042$ and $0.0115$ (combined LightGBM mean $\text{PSI}=0.0073$, XGBoost $0.0084$). This confirms \cite{ozechi2026explainability} from an operational standpoint: global score histograms can remain nearly invariant even while conditional fraud patterns drift materially.
 
 \begin{table}[t]
 \centering
@@ -177,39 +218,61 @@ Logistic Reg. & Sliding & 0.3521 & 0.4114 & 0.1641 & 0.1907 \\
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\linewidth]{../results/ieee_cis/fig_drift_curves.png}
+    \includegraphics[width=0.84\linewidth]{../results/ieee_cis/fig_drift_curves.png}
     \caption{Chronological PR-AUC across test windows $W_3$--$W_5$ for LightGBM (combined features). Static and PSI-triggered curves coincide because score PSI remained $\le 0.0096$.}
     \label{fig:drift_curves}
 \end{figure}
 
-In real-time gateway efficiency, XGBoost achieves the lowest latency at $0.0028$~ms/tx ($2.8\,\mu\text{s}$), followed by Logistic Regression ($0.0034$~ms/tx), Random Forest ($0.0064$~ms/tx), and LightGBM ($0.0068$~ms/tx), confirming sub-millisecond suitability for inline payment authorization.
+In real-time payment gateway efficiency, all evaluated classifiers achieve sub-millisecond per-transaction inference: XGBoost leads at $0.0028$~ms/tx ($2.8\,\mu\text{s}$), followed by Logistic Regression ($0.0034$~ms/tx), Random Forest ($0.0064$~ms/tx), and LightGBM ($0.0068$~ms/tx).
 
 \subsection{Cross-Layer Device-Network Ablation}
-As shown in Fig.~\ref{fig:ablation}, the 46 \texttt{device\_network\_only} signals alone achieve meaningful predictive separation (ROC-AUC $0.7019$ with sliding-window Random Forest and $0.6963$ with LightGBM) despite identity telemetry being absent for many non-identity-logged transactions. Combining device-network signals with transaction features yields statistically significant gains for Logistic Regression ($p = 0.0006$) and raises peak LightGBM PR-AUC ($0.4904$ vs.\ $0.4883$) and MCC ($0.4484$ vs.\ $0.4446$), though the paired tree-ensemble difference against \texttt{transaction\_only} is not statistically significant ($p = 0.1876$ for LightGBM; $p = 0.7615$ for XGBoost) because Vesta's anonymized \texttt{V}/\texttt{C}/\texttt{D} features already encode partial behavioral aggregates.
+As illustrated in Fig.~\ref{fig:ablation}, the 46 \texttt{device\_network\_only} signals alone provide substantial discriminative signal—reaching ROC-AUC $0.7019$ with sliding-window Random Forest and $0.6963$ (PR-AUC $0.1840$, MCC $0.2317$) with sliding-window LightGBM—even though identity records are missing for transactions outside the identity-logged subset. Combining device-network signals with transaction core features yields statistically significant improvements for Logistic Regression ($p = 0.0006$) and achieves the highest overall LightGBM PR-AUC ($0.4904$ vs.\ $0.4883$), MCC ($0.4484$ vs.\ $0.4446$), and ROC-AUC ($0.8841$ vs.\ $0.8821$). However, for tree ensembles the paired difference between \texttt{combined} and \texttt{transaction\_only} is not statistically significant ($p = 0.1876$ for LightGBM; $p = 0.7615$ for XGBoost), and static Random Forest sees slight tree-dilution ($p = 0.0043$ in favor of \texttt{transaction\_only}) because Vesta's 339 anonymized \texttt{V} features already absorb partial entity-correlation structure.
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\linewidth]{../results/ieee_cis/fig_ablation_pr_auc.png}
+    \includegraphics[width=0.84\linewidth]{../results/ieee_cis/fig_ablation_pr_auc.png}
     \caption{Feature group ablation comparing \texttt{transaction\_only}, \texttt{device\_network\_only}, and \texttt{combined} peak mean PR-AUC across all four models.}
     \label{fig:ablation}
 \end{figure}
 
-\subsection{SHAP Attribution Shift and Limitations}
-Fig.~\ref{fig:shap_drift} and the per-window LightGBM TreeSHAP audit highlight clear non-stationarity in feature relevance between $W_3$ and $W_5$. In sliding-window LightGBM, our causal 24-hour card velocity feature \texttt{dn\_card\_velocity\_24h} nearly doubles in mean $|\text{SHAP}|$ from $0.0628$ ($W_3$) to $0.1171$ ($W_5$), becoming a top-10 global driver alongside \texttt{V91} ($0.0015 \rightarrow 0.1482$) and \texttt{C5} ($0.0396 \rightarrow 0.1499$). Among device-network attributes, \texttt{dn\_identity\_missing\_count} increases fivefold ($0.0051 \rightarrow 0.0256$) and \texttt{dn\_email\_domain\_mismatch} rises from $0.0275$ to $0.0397$, while \texttt{M4} declines across the aggregate comparison ($0.155 \rightarrow 0.079$).
+\subsection{SHAP Attribution Shift and Deployment Implications}
+Fig.~\ref{fig:shap_drift} and Table~\ref{tab:shap_shift} quantify non-stationarity in TreeSHAP attributions between $W_3$ and $W_5$ for sliding-window LightGBM. Across all 437 features, \texttt{M4} exhibits the largest decline ($0.2081 \rightarrow 0.0139$, $\Delta = -0.1942$), whereas \texttt{V91} ($0.0015 \rightarrow 0.1482$) and \texttt{C5} ($0.0396 \rightarrow 0.1499$) surge sharply. Strikingly, causal device-network signals undergo an internal rotation: \texttt{dn\_device\_velocity\_24h} dominates early ($0.1264$ in $W_3 \rightarrow 0.0036$ in $W_5$), while \texttt{dn\_card\_velocity\_24h} nearly doubles ($0.0628 \rightarrow 0.1171$) to become a top-10 global driver in $W_5$. Similarly, \texttt{dn\_identity\_missing\_count} increases fivefold ($0.0051 \rightarrow 0.0256$), \texttt{id\_14} rises fourfold ($0.0058 \rightarrow 0.0235$), and \texttt{dn\_email\_domain\_mismatch} climbs from $0.0275$ to $0.0397$.
+
+\begin{table}[t]
+\centering
+\caption{Selected TreeSHAP Attribution Shifts ($W_3 \rightarrow W_5$) in Sliding-Window LightGBM}
+\label{tab:shap_shift}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{llccc}
+\toprule
+Feature & Layer & $W_3$ $|\text{SHAP}|$ & $W_5$ $|\text{SHAP}|$ & $\Delta$ \\
+\midrule
+\texttt{M4} & Tx & 0.2081 & 0.0139 & $-0.1942$ \\
+\texttt{V91} & Tx & 0.0015 & 0.1482 & $+0.1467$ \\
+\texttt{C5} & Tx & 0.0396 & 0.1499 & $+0.1103$ \\
+\texttt{C14} & Tx & 0.0650 & 0.1490 & $+0.0839$ \\
+\texttt{dn\_device\_velocity\_24h} & DN & 0.1264 & 0.0036 & $-0.1228$ \\
+\texttt{dn\_card\_velocity\_24h} & DN & 0.0628 & 0.1171 & $+0.0543$ \\
+\texttt{dn\_identity\_missing\_count} & DN & 0.0051 & 0.0256 & $+0.0206$ \\
+\texttt{id\_14} & DN & 0.0058 & 0.0235 & $+0.0177$ \\
+\texttt{dn\_email\_domain\_mismatch} & DN & 0.0275 & 0.0397 & $+0.0122$ \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\linewidth]{../results/ieee_cis/fig_shap_drift.png}
+    \includegraphics[width=0.80\linewidth]{../results/ieee_cis/fig_shap_drift.png}
     \caption{Top-10 TreeSHAP mean $|\text{SHAP}|$ attributions comparing early ($W_3$) and late ($W_5$) chronological test windows.}
     \label{fig:shap_drift}
 \end{figure}
 
-\textit{Threats to Validity:} First, IEEE-CIS anonymizes several network/device attributes and omits raw IP/TLS packet headers, motivating future validation on unmasked FinTech telemetry. Second, our chronological pipeline assumes ground-truth labels from window $W_{t-1}$ are available before $W_t$; incorporating delayed chargeback feedback remains important future work.
+\textit{Operational Takeaways and Threats to Validity:} For FinTech security teams, these findings support three concrete practices: (1) schedule periodic sliding-window retraining rather than relying solely on global score-PSI thresholds; (2) track feature-level SHAP shifts alongside PR-AUC so SOC analysts recognize emerging attack vectors (e.g., card-velocity bursts vs.\ device velocity); and (3) deploy LightGBM or XGBoost for sub-10~$\mu\text{s}$ inline scoring. Two limitations remain: IEEE-CIS masks raw IP/TLS packet headers and omits delayed chargeback arrival lags, warranting future validation on unmasked telecom-payment telemetry under asynchronous label delay.
 
 \section{Conclusion}
-We presented a chronological, leakage-free evaluation of concept-drift adaptation, cross-layer device-network identity signals, SHAP attribution stability, and inference latency on 590,540 IEEE-CIS digital payment transactions. Sliding-window LightGBM achieves $0.4904$ PR-AUC and $0.8841$ ROC-AUC at $0.0068$~ms/tx, significantly outperforming static deployment ($p = 0.0051$) and recovering nearly $4$ ROC-AUC points by the final window, while revealing that naive unlabeled score-PSI triggers fail to detect conditional fraud drift. Future work will integrate delayed-label feedback and feature-level drift triggers across multi-operator mobile financial networks.
+We presented a leakage-free chronological framework uniting cross-layer device-network identity signals, concept-drift adaptation, TreeSHAP drift auditing, and sub-millisecond latency benchmarking across 590,540 IEEE-CIS payment transactions. Sliding-window LightGBM achieves $0.4904$ PR-AUC and $0.8841$ ROC-AUC at $0.0068$~ms/tx, outperforming static deployment across all tree ensembles ($p = 0.0051$) and recovering nearly four ROC-AUC points by the final window. Simultaneously, our experiments expose the blind spot of unlabeled score-PSI triggers ($\text{PSI} \le 0.0115$) and document significant SHAP attribution rotation across causal velocity and identity-completeness features. Future work will incorporate delayed-feedback online learning and feature-level drift triggers across multi-operator mobile financial networks.
 
-\IEEEtriggeratref{5}
 \bibliographystyle{IEEEtran}
 \bibliography{refs}
 
