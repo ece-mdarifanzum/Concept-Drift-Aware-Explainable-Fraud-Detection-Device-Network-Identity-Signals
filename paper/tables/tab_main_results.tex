@@ -1,0 +1,29 @@
+\begin{table*}[t]
+\centering
+\caption{Chronological Performance, Latency, and Statistical Comparison Across Feature Ablations and Drift Strategies}
+\label{tab:main_results}
+\begin{tabular}{llccccc}
+\toprule
+Strategy & Feature Mode & Model & PR-AUC ($\mu \pm \sigma$) & MCC ($\mu \pm \sigma$) & Latency (ms/tx) & $p$-val vs. Tx-Only \\
+\midrule
+sliding\_window & combined & random\_forest & 0.0978 $\pm$ 0.0506 & 0.0309 $\pm$ 0.0873 & 0.0995 & 0.2188 \\
+drift\_triggered & combined & random\_forest & 0.0872 $\pm$ 0.0624 & 0.0425 $\pm$ 0.0776 & 0.1017 & 0.3125 \\
+static & combined & random\_forest & 0.0872 $\pm$ 0.0624 & 0.0425 $\pm$ 0.0776 & 0.2708 & 0.3125 \\
+sliding\_window & transaction\_only & random\_forest & 0.0834 $\pm$ 0.0269 & 0.0682 $\pm$ 0.0823 & 0.1285 & -- \\
+sliding\_window & transaction\_only & lightgbm & 0.0733 $\pm$ 0.0219 & 0.0430 $\pm$ 0.0756 & 0.0285 & -- \\
+sliding\_window & combined & lightgbm & 0.0727 $\pm$ 0.0242 & 0.0209 $\pm$ 0.0806 & 0.0265 & 0.5938 \\
+drift\_triggered & transaction\_only & random\_forest & 0.0689 $\pm$ 0.0383 & 0.0380 $\pm$ 0.1014 & 0.1027 & -- \\
+static & transaction\_only & random\_forest & 0.0689 $\pm$ 0.0383 & 0.0380 $\pm$ 0.1014 & 0.1553 & -- \\
+drift\_triggered & combined & lightgbm & 0.0676 $\pm$ 0.0328 & 0.0198 $\pm$ 0.0815 & 0.0365 & 0.1250 \\
+static & combined & lightgbm & 0.0676 $\pm$ 0.0328 & 0.0198 $\pm$ 0.0815 & 0.0248 & 0.1250 \\
+drift\_triggered & device\_network\_only & lightgbm & 0.0676 $\pm$ 0.0201 & 0.0704 $\pm$ 0.0431 & 0.0228 & -- \\
+static & device\_network\_only & lightgbm & 0.0676 $\pm$ 0.0201 & 0.0704 $\pm$ 0.0431 & 0.0224 & -- \\
+drift\_triggered & transaction\_only & lightgbm & 0.0659 $\pm$ 0.0325 & 0.0224 $\pm$ 0.0887 & 0.0288 & -- \\
+static & transaction\_only & lightgbm & 0.0659 $\pm$ 0.0325 & 0.0224 $\pm$ 0.0887 & 0.0289 & -- \\
+drift\_triggered & device\_network\_only & random\_forest & 0.0559 $\pm$ 0.0255 & 0.0787 $\pm$ 0.0539 & 0.1170 & -- \\
+static & device\_network\_only & random\_forest & 0.0559 $\pm$ 0.0255 & 0.0599 $\pm$ 0.0663 & 0.1178 & -- \\
+sliding\_window & device\_network\_only & lightgbm & 0.0492 $\pm$ 0.0122 & 0.0568 $\pm$ 0.0532 & 0.0225 & -- \\
+sliding\_window & device\_network\_only & random\_forest & 0.0490 $\pm$ 0.0153 & 0.0733 $\pm$ 0.0561 & 0.1125 & -- \\
+\bottomrule
+\end{tabular}
+\end{table*}

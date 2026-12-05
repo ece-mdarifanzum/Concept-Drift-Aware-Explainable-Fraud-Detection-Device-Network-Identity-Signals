@@ -53,18 +53,22 @@ Machine learning for digital payment fraud must address severe class imbalance, 
 On the IEEE-CIS benchmark, recent studies explore heterogeneous device/account graphs \cite{hari2026rghgnn}, multi-agent risk policies \cite{ogunsusi2026trusted}, and cost-dependent thresholding \cite{ramirez2026cost}. In parallel, SHAP \cite{lundberg2017unified} has been applied to Bangladesh digital banking benchmarks \cite{swaqeeb2026explainable}, while recent analysis shows that explanation fidelity itself can degrade under data shift \cite{ozechi2026explainability}. However, existing work does not jointly evaluate cross-layer device-network identity ablations, chronological drift adaptation, SHAP attribution shift, and real-time inference latency in a single reproducible framework.
 
 \section{Proposed Methodology}
-\subsection{Threat Model and Feature Taxonomy}
-% Separate Transaction Core vs. Device-Network Identity Signals vs. Temporal Velocity Features.
+\subsection{Threat Model and Cross-Layer Feature Taxonomy}
+We consider a real-time digital payment gateway operating over heterogeneous client devices and network connections, where adversaries evolve device fingerprints, proxy/browser environments, and transaction velocities over time. To evaluate cross-layer security signals, all features (excluding identifiers \texttt{TransactionID}, timestamp \texttt{TransactionDT}, and target \texttt{isFraud}) are partitioned into: (i) \textit{Transaction Core} attributes (amount, card metadata, product code, billing/distance, and Vesta engineered counts \texttt{C}/\texttt{D}/\texttt{M}/\texttt{V}), and (ii) \textit{Device-Network Identity Signals} (\texttt{DeviceType}, \texttt{DeviceInfo}, identity fields \texttt{id\_01}--\texttt{id\_38}, and strictly causal derived indicators: identity presence, identity missingness count, mobile client indicator, payer--recipient email domain mismatch, and 24-hour causal device and card entity velocities).
 
 \subsection{Leakage-Free Chronological Pipeline and Drift Adaptation}
-% Formalize chronological windows W_1, ..., W_T, drift detection/retraining rule, and threshold calibration.
+All records are sorted strictly by \texttt{TransactionDT} and partitioned into $W = 6$ non-overlapping chronological windows $\{W_0, \dots, W_{W-1}\}$. All median imputers, categorical encoders, and target-FPR probability thresholds ($\text{FPR} \le 0.02$) are fitted strictly on training and preceding validation windows. We compare three operational update policies across future test windows:
+\begin{enumerate}
+    \item \textbf{Static:} Trained once on $[W_0, W_1]$ (validated on $W_2$) and evaluated without updates on $W_3, \dots, W_5$.
+    \item \textbf{Sliding Window:} Retrained before each future window $W_t$ using the most recent two windows and validated on $W_{t-1}$.
+    \item \textbf{Drift-Triggered:} Monitors the unlabeled Population Stability Index (PSI) between validation reference scores and incoming window scores; retraining is triggered only when $\text{PSI} \ge 0.20$.
+\end{enumerate}
 
 \subsection{Explainability and Latency Formulation}
-% SHAP attribution across drift windows and per-transaction inference latency measurement.
+To satisfy real-time FinTech/telecom operational budgets and audit explanation stability under shift, we measure wall-clock per-transaction inference latency (ms/tx) and compute mean absolute TreeSHAP attributions \cite{lundberg2017unified} on early ($W_3$) versus late ($W_5$) test windows.
 
 \section{Experimental Setup}
-% Dataset (IEEE-CIS transaction + identity tables), strict chronological splits, baselines,
-% hyperparameters, multi-seed protocol, and metrics (PR-AUC, MCC, F1, Recall@Fixed-FPR, Latency).
+Experiments target the public IEEE-CIS Fraud Detection benchmark (transaction and identity tables joined on \texttt{TransactionID}). We run three feature ablations (\texttt{transaction\_only}, \texttt{device\_network\_only}, \texttt{combined}) across five random seeds (\{42, 101, 202, 303, 404\}) using Logistic Regression, Random Forest, LightGBM, and XGBoost. Performance is reported using imbalance-aware PR-AUC, Matthews Correlation Coefficient (MCC), F1, and ROC-AUC, with pairwise statistical significance evaluated via the Wilcoxon signed-rank test across seed-window pairs.
 
 \section{Results and Discussion}
 % 1. Ablation: Transaction-only vs. Device-Network-only vs. Combined.
