@@ -44,4 +44,9 @@ python -m src.run_experiments --synthetic-smoke --output-dir results/smoke
 
 # Full IEEE-CIS experiment (after placing train_transaction.csv & train_identity.csv in data/raw/)
 python -m src.run_experiments --data-dir data/raw --output-dir results/ieee_cis
+
+# Or run on Kaggle cloud (30 GB RAM, pre-mounted IEEE-CIS dataset):
+# Upload/import kaggle/ieee_cis_concept_drift.ipynb on Kaggle (with ieee-fraud-detection + Internet ON),
+# or push via CLI once ~/.kaggle/kaggle.json is configured:
+# kaggle kernels push -p kaggle/
 ```

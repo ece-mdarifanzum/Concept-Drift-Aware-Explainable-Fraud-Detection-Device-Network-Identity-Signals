@@ -1,5 +1,6 @@
 """Dataset loading, synthetic drift fixture, and leakage-free preprocessing."""
 
+import gc
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
@@ -11,55 +12,67 @@ from src.feature_taxonomy import (
 )
 
 
-def derive_device_network_signals(df: pd.DataFrame) -> pd.DataFrame:
+def _downcast_frame(df: pd.DataFrame) -> pd.DataFrame:
+    """Downcast numeric columns in-place to reduce memory footprint on large tables."""
+    for col in df.columns:
+        dtype = df[col].dtype
+        if dtype == np.float64:
+            df[col] = df[col].astype(np.float32)
+        elif dtype == np.int64:
+            df[col] = df[col].astype(np.int32)
+    return df
+
+
+def derive_device_network_signals(df: pd.DataFrame, inplace: bool = False) -> pd.DataFrame:
     """Derive leakage-free device and network identity signals strictly causally."""
-    out = df.copy()
+    out = df if inplace else df.copy()
     dn_raw_cols = [c for c in out.columns if is_device_network_column(c) and not c.startswith("dn_")]
+    derived: Dict[str, np.ndarray] = {}
 
     if dn_raw_cols:
-        missing_counts = out[dn_raw_cols].isna().sum(axis=1).astype(np.int32)
-        out["dn_identity_missing_count"] = missing_counts
-        out["dn_has_identity"] = (missing_counts < len(dn_raw_cols)).astype(np.int8)
+        missing_counts = out[dn_raw_cols].isna().sum(axis=1).to_numpy(dtype=np.int32)
+        derived["dn_identity_missing_count"] = missing_counts
+        derived["dn_has_identity"] = (missing_counts < len(dn_raw_cols)).astype(np.int8)
     else:
-        out["dn_identity_missing_count"] = np.int32(0)
-        out["dn_has_identity"] = np.int8(0)
+        derived["dn_identity_missing_count"] = np.zeros(len(out), dtype=np.int32)
+        derived["dn_has_identity"] = np.zeros(len(out), dtype=np.int8)
 
     if "DeviceType" in out.columns:
-        out["dn_is_mobile"] = (
+        derived["dn_is_mobile"] = (
             out["DeviceType"].astype(str).str.lower() == "mobile"
-        ).astype(np.int8)
+        ).to_numpy(dtype=np.int8)
     else:
-        out["dn_is_mobile"] = np.int8(0)
+        derived["dn_is_mobile"] = np.zeros(len(out), dtype=np.int8)
 
     if "P_emaildomain" in out.columns and "R_emaildomain" in out.columns:
         p_dom = out["P_emaildomain"].fillna("").astype(str)
         r_dom = out["R_emaildomain"].fillna("").astype(str)
-        out["dn_email_domain_mismatch"] = (
+        derived["dn_email_domain_mismatch"] = (
             (p_dom != "") & (r_dom != "") & (p_dom != r_dom)
-        ).astype(np.int8)
+        ).to_numpy(dtype=np.int8)
     else:
-        out["dn_email_domain_mismatch"] = np.int8(0)
+        derived["dn_email_domain_mismatch"] = np.zeros(len(out), dtype=np.int8)
 
     timestamps = out["TransactionDT"].astype(float).tolist()
     if "DeviceInfo" in out.columns:
         dev_keys = out["DeviceInfo"].fillna("").astype(str).tolist()
-        out["dn_device_velocity_24h"] = np.array(
+        derived["dn_device_velocity_24h"] = np.array(
             compute_causal_entity_velocity(timestamps, dev_keys, lookback_seconds=86400.0),
             dtype=np.int32,
         )
     else:
-        out["dn_device_velocity_24h"] = np.int32(0)
+        derived["dn_device_velocity_24h"] = np.zeros(len(out), dtype=np.int32)
 
     if "card1" in out.columns:
         card_keys = out["card1"].fillna("").astype(str).tolist()
-        out["dn_card_velocity_24h"] = np.array(
+        derived["dn_card_velocity_24h"] = np.array(
             compute_causal_entity_velocity(timestamps, card_keys, lookback_seconds=86400.0),
             dtype=np.int32,
         )
     else:
-        out["dn_card_velocity_24h"] = np.int32(0)
+        derived["dn_card_velocity_24h"] = np.zeros(len(out), dtype=np.int32)
 
-    return out
+    return pd.concat([out, pd.DataFrame(derived, index=out.index)], axis=1)
 
 
 def load_ieee_cis_data(
@@ -74,15 +87,46 @@ def load_ieee_cis_data(
             f"Missing {tx_path}. Place IEEE-CIS train_transaction.csv and train_identity.csv in {raw_dir}."
         )
 
-    tx_df = pd.read_csv(tx_path, nrows=max_rows)
-    if id_path.exists():
-        id_df = pd.read_csv(id_path)
-        df = tx_df.merge(id_df, on="TransactionID", how="left")
-    else:
-        df = tx_df
+    cache_name = f"ieee_cis_prepared_{max_rows}.parquet" if max_rows else "ieee_cis_prepared.parquet"
+    cache_candidates = [Path("data/processed") / cache_name, raw_dir.parent / "processed" / cache_name]
+    for candidate in cache_candidates:
+        if candidate.exists():
+            return pd.read_parquet(candidate)
 
-    df = df.sort_values("TransactionDT", kind="mergesort").reset_index(drop=True)
-    return derive_device_network_signals(df)
+    chunks: List[pd.DataFrame] = []
+    remaining = max_rows
+    for chunk in pd.read_csv(tx_path, chunksize=100_000, low_memory=False):
+        if remaining is not None:
+            if remaining <= 0:
+                break
+            if len(chunk) > remaining:
+                chunk = chunk.iloc[:remaining]
+            remaining -= len(chunk)
+        chunks.append(_downcast_frame(chunk))
+
+    df = pd.concat(chunks, ignore_index=True)
+    del chunks
+    gc.collect()
+
+    if id_path.exists():
+        id_df = _downcast_frame(pd.read_csv(id_path, low_memory=False))
+        df = df.merge(id_df, on="TransactionID", how="left")
+        del id_df
+        gc.collect()
+
+    df.sort_values("TransactionDT", kind="mergesort", inplace=True)
+    df.reset_index(drop=True, inplace=True)
+    df = derive_device_network_signals(df, inplace=True)
+    gc.collect()
+
+    for candidate in cache_candidates:
+        try:
+            candidate.parent.mkdir(parents=True, exist_ok=True)
+            df.to_parquet(candidate, index=False)
+            break
+        except Exception:
+            continue
+    return df
 
 
 def generate_synthetic_ieee_cis(n_rows: int = 3600, seed: int = 42) -> pd.DataFrame:
@@ -175,12 +219,12 @@ def fit_transform_preprocessor(
             if c in medians:
                 col_arr = pd.to_numeric(frame[c], errors="coerce").fillna(medians[c]).to_numpy(dtype=np.float32)
             else:
-                mapping = cat_maps[c]
                 col_arr = (
                     frame[c]
                     .fillna("__MISSING__")
                     .astype(str)
-                    .map(lambda v: mapping.get(v, -1))
+                    .map(cat_maps[c])
+                    .fillna(-1)
                     .to_numpy(dtype=np.float32)
                 )
             arrays.append(col_arr)

@@ -32,6 +32,19 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def _paired_wilcoxon(sub_a: pd.DataFrame, sub_b: pd.DataFrame) -> float:
+    """Run paired Wilcoxon signed-rank test on PR-AUC aligned by (seed, window_id)."""
+    a = sub_a.sort_values(["seed", "window_id"])
+    b = sub_b.sort_values(["seed", "window_id"])
+    if len(a) != len(b) or len(a) < 5:
+        return float("nan")
+    diff = a["pr_auc"].to_numpy() - b["pr_auc"].to_numpy()
+    if not np.any(diff != 0):
+        return 1.0
+    _, p_val = wilcoxon(diff)
+    return float(p_val)
+
+
 def summarize_and_test(window_df: pd.DataFrame) -> pd.DataFrame:
     """Aggregate Mean +/- Std across seeds/windows and run Wilcoxon tests."""
     group_cols = ["strategy", "feature_mode", "model_name"]
@@ -49,34 +62,36 @@ def summarize_and_test(window_df: pd.DataFrame) -> pd.DataFrame:
         )
     )
 
-    # Pairwise Wilcoxon signed-rank test: combined vs transaction_only (per strategy + model)
-    p_values: List[float] = []
+    p_vs_tx: List[float] = []
+    p_vs_static: List[float] = []
     for _, row in agg.iterrows():
-        if row["feature_mode"] != "combined":
-            p_values.append(float("nan"))
-            continue
-        sub_c = window_df[
+        cur = window_df[
             (window_df["strategy"] == row["strategy"])
             & (window_df["model_name"] == row["model_name"])
-            & (window_df["feature_mode"] == "combined")
-        ].sort_values(["seed", "window_id"])
-        sub_t = window_df[
-            (window_df["strategy"] == row["strategy"])
-            & (window_df["model_name"] == row["model_name"])
-            & (window_df["feature_mode"] == "transaction_only")
-        ].sort_values(["seed", "window_id"])
-
-        if len(sub_c) == len(sub_t) and len(sub_c) >= 5:
-            diff = sub_c["pr_auc"].to_numpy() - sub_t["pr_auc"].to_numpy()
-            if np.any(diff != 0):
-                _, p_val = wilcoxon(diff)
-                p_values.append(float(p_val))
-            else:
-                p_values.append(1.0)
+            & (window_df["feature_mode"] == row["feature_mode"])
+        ]
+        if row["feature_mode"] == "combined":
+            tx_base = window_df[
+                (window_df["strategy"] == row["strategy"])
+                & (window_df["model_name"] == row["model_name"])
+                & (window_df["feature_mode"] == "transaction_only")
+            ]
+            p_vs_tx.append(_paired_wilcoxon(cur, tx_base))
         else:
-            p_values.append(float("nan"))
+            p_vs_tx.append(float("nan"))
 
-    agg["wilcoxon_p_vs_tx_only"] = p_values
+        if row["strategy"] != "static":
+            st_base = window_df[
+                (window_df["strategy"] == "static")
+                & (window_df["model_name"] == row["model_name"])
+                & (window_df["feature_mode"] == row["feature_mode"])
+            ]
+            p_vs_static.append(_paired_wilcoxon(cur, st_base))
+        else:
+            p_vs_static.append(float("nan"))
+
+    agg["wilcoxon_p_vs_tx_only"] = p_vs_tx
+    agg["wilcoxon_p_vs_static"] = p_vs_static
     return agg.sort_values(["pr_auc_mean", "mcc_mean"], ascending=False).reset_index(drop=True)
 
 
@@ -170,17 +185,23 @@ def main() -> None:
 
     idx_windows = make_chronological_windows(df[time_col].tolist(), n_windows=n_windows)
     window_dfs = [df.iloc[idxs].reset_index(drop=True) for idxs in idx_windows]
+    all_columns = list(df.columns)
+    import gc
+    del df
+    gc.collect()
 
     eval_rows: List[Dict[str, Any]] = []
     shap_rows: List[Dict[str, Any]] = []
 
     for mode in FEATURE_MODES:
-        feat_cols = select_feature_columns(df.columns, mode)
+        feat_cols = select_feature_columns(all_columns, mode)
         if not feat_cols:
             continue
-        for model_name in models:
-            for strategy in DRIFT_STRATEGIES:
+        prep_cache: Dict[Any, Any] = {}
+        for strategy in DRIFT_STRATEGIES:
+            for model_name in models:
                 for seed in seeds:
+                    print(f"[RUN] mode={mode} model={model_name} strategy={strategy} seed={seed}", flush=True)
                     compute_shap = mode == "combined" and seed == seeds[0] and strategy in ("static", "sliding_window")
                     evals, shaps = run_chronological_strategy(
                         window_dfs=window_dfs,
@@ -192,9 +213,11 @@ def main() -> None:
                         seed=seed,
                         train_window_count=train_windows,
                         compute_shap=compute_shap,
+                        prep_cache=prep_cache,
                     )
                     eval_rows.extend(asdict(e) for e in evals)
                     shap_rows.extend(shaps)
+        prep_cache.clear()
 
     window_df = pd.DataFrame(eval_rows)
     summary_df = summarize_and_test(window_df)

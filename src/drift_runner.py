@@ -62,14 +62,15 @@ def build_model(model_name: str, seed: int, scale_pos_weight: float) -> Any:
     if model_name == "logistic_regression":
         return make_pipeline(
             StandardScaler(),
-            LogisticRegression(class_weight="balanced", max_iter=500, random_state=seed),
+            LogisticRegression(class_weight="balanced", max_iter=200, tol=1e-3, random_state=seed),
         )
     if model_name == "random_forest":
         return RandomForestClassifier(
-            n_estimators=120,
-            max_depth=12,
+            n_estimators=80,
+            max_depth=10,
+            max_samples=0.25,
             class_weight="balanced_subsample",
-            n_jobs=-1,
+            n_jobs=2,
             random_state=seed,
         )
     if model_name == "hist_gradient_boosting":
@@ -86,9 +87,12 @@ def build_model(model_name: str, seed: int, scale_pos_weight: float) -> Any:
             n_estimators=200,
             learning_rate=0.05,
             num_leaves=31,
+            subsample=0.8,
+            subsample_freq=1,
+            colsample_bytree=0.8,
             scale_pos_weight=scale_pos_weight,
             random_state=seed,
-            n_jobs=-1,
+            n_jobs=4,
             verbose=-1,
         )
     if model_name == "xgboost":
@@ -98,10 +102,13 @@ def build_model(model_name: str, seed: int, scale_pos_weight: float) -> Any:
             n_estimators=200,
             learning_rate=0.05,
             max_depth=6,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            tree_method="hist",
             scale_pos_weight=scale_pos_weight,
             eval_metric="logloss",
             random_state=seed,
-            n_jobs=-1,
+            n_jobs=4,
         )
     raise ValueError(f"Unsupported model: {model_name}")
 
@@ -163,6 +170,35 @@ def _compute_mean_abs_shap(
         return None
 
 
+def _get_preprocessed_matrices(
+    window_dfs: Sequence[pd.DataFrame],
+    train_indices: Sequence[int],
+    eval_indices: Sequence[int],
+    feature_cols: Sequence[str],
+    target_col: str,
+    cache: Optional[Dict[Tuple[Any, ...], Tuple[np.ndarray, np.ndarray, List[Tuple[np.ndarray, np.ndarray]]]]] = None,
+) -> Tuple[np.ndarray, np.ndarray, List[Tuple[np.ndarray, np.ndarray]]]:
+    """Preprocess train and eval windows once per (train_indices, eval_indices, feature_cols)."""
+    key = (tuple(train_indices), tuple(eval_indices), tuple(feature_cols))
+    if cache is not None and key in cache:
+        return cache[key]
+
+    train_df = pd.concat([window_dfs[i] for i in train_indices], ignore_index=True)
+    eval_dfs = [window_dfs[i] for i in eval_indices]
+    x_train, x_evals = fit_transform_preprocessor(train_df, eval_dfs, feature_cols)
+    y_train = train_df[target_col].to_numpy(dtype=np.int32)
+    eval_pairs = [
+        (x_eval, df_eval[target_col].to_numpy(dtype=np.int32))
+        for x_eval, df_eval in zip(x_evals, eval_dfs)
+    ]
+    result = (x_train, y_train, eval_pairs)
+    if cache is not None:
+        if len(cache) >= 2:
+            cache.clear()
+        cache[key] = result
+    return result
+
+
 def _fit_on_windows(
     window_dfs: Sequence[pd.DataFrame],
     train_indices: Sequence[int],
@@ -172,12 +208,11 @@ def _fit_on_windows(
     model_name: str,
     seed: int,
     target_fpr: float,
-) -> Tuple[Any, pd.DataFrame, float, np.ndarray]:
-    train_df = pd.concat([window_dfs[i] for i in train_indices], ignore_index=True)
-    val_df = window_dfs[val_index]
-    x_train, [x_val] = fit_transform_preprocessor(train_df, [val_df], feature_cols)
-    y_train = train_df[target_col].to_numpy(dtype=np.int32)
-    y_val = val_df[target_col].to_numpy(dtype=np.int32)
+    cache: Optional[Dict[Tuple[Any, ...], Tuple[np.ndarray, np.ndarray, List[Tuple[np.ndarray, np.ndarray]]]]] = None,
+) -> Tuple[Any, Tuple[int, ...], float, np.ndarray]:
+    x_train, y_train, [(x_val, y_val)] = _get_preprocessed_matrices(
+        window_dfs, train_indices, [val_index], feature_cols, target_col, cache
+    )
 
     n_pos = int(np.sum(y_train == 1))
     n_neg = int(np.sum(y_train == 0))
@@ -187,7 +222,7 @@ def _fit_on_windows(
     model.fit(x_train, y_train)
     val_probs, _ = _predict_probs_with_latency(model, x_val)
     threshold = calibrate_threshold_at_fpr(y_val, val_probs, target_fpr=target_fpr)
-    return model, train_df, threshold, val_probs
+    return model, tuple(train_indices), threshold, val_probs
 
 
 def run_chronological_strategy(
@@ -200,9 +235,10 @@ def run_chronological_strategy(
     seed: int,
     train_window_count: int = 2,
     val_window_offset: int = 1,
-    psi_threshold: float = 0.20,
+    psi_threshold: float = 0.10,
     target_fpr: float = 0.02,
     compute_shap: bool = False,
+    prep_cache: Optional[Dict[Tuple[Any, ...], Tuple[np.ndarray, np.ndarray, List[Tuple[np.ndarray, np.ndarray]]]]] = None,
 ) -> Tuple[List[WindowEvaluation], List[Dict[str, Any]]]:
     """Run one strategy across sequential future test windows without temporal leakage."""
     if strategy not in DRIFT_STRATEGIES:
@@ -213,7 +249,7 @@ def run_chronological_strategy(
 
     initial_train = list(range(train_window_count))
     initial_val = train_window_count
-    model, train_df, threshold, ref_probs = _fit_on_windows(
+    model, active_train_indices, threshold, ref_probs = _fit_on_windows(
         window_dfs,
         initial_train,
         initial_val,
@@ -222,6 +258,7 @@ def run_chronological_strategy(
         model_name,
         seed,
         target_fpr,
+        cache=prep_cache,
     )
 
     retrain_count = 1
@@ -230,12 +267,13 @@ def run_chronological_strategy(
 
     for w_idx in range(first_test_idx, len(window_dfs)):
         retrained = False
-        test_df = window_dfs[w_idx]
 
         # Score current window first to detect score distribution shift (no label peeking)
-        _, [x_test_cur] = fit_transform_preprocessor(train_df, [test_df], feature_cols)
-        probs_pre, _ = _predict_probs_with_latency(model, x_test_cur)
-        psi_val = compute_psi(ref_probs, probs_pre)
+        _, _, [(x_test, y_test)] = _get_preprocessed_matrices(
+            window_dfs, active_train_indices, [w_idx], feature_cols, target_col, prep_cache
+        )
+        probs, latency_ms = _predict_probs_with_latency(model, x_test)
+        psi_val = compute_psi(ref_probs, probs)
 
         should_retrain = (
             strategy == "sliding_window"
@@ -245,7 +283,7 @@ def run_chronological_strategy(
             val_idx = w_idx - 1
             train_start = max(0, val_idx - train_window_count)
             train_indices = list(range(train_start, val_idx))
-            model, train_df, threshold, ref_probs = _fit_on_windows(
+            model, active_train_indices, threshold, ref_probs = _fit_on_windows(
                 window_dfs,
                 train_indices,
                 val_idx,
@@ -254,13 +292,14 @@ def run_chronological_strategy(
                 model_name,
                 seed,
                 target_fpr,
+                cache=prep_cache,
             )
             retrained = True
             retrain_count += 1
-
-        _, [x_test] = fit_transform_preprocessor(train_df, [test_df], feature_cols)
-        probs, latency_ms = _predict_probs_with_latency(model, x_test)
-        y_test = test_df[target_col].to_numpy(dtype=np.int32)
+            _, _, [(x_test, y_test)] = _get_preprocessed_matrices(
+                window_dfs, active_train_indices, [w_idx], feature_cols, target_col, prep_cache
+            )
+            probs, latency_ms = _predict_probs_with_latency(model, x_test)
 
         pr_auc = float(average_precision_score(y_test, probs)) if len(np.unique(y_test)) > 1 else 0.0
         roc_auc = float(roc_auc_score(y_test, probs)) if len(np.unique(y_test)) > 1 else 0.5
@@ -273,7 +312,7 @@ def run_chronological_strategy(
                 model_name=model_name,
                 seed=seed,
                 window_id=w_idx,
-                n_samples=len(test_df),
+                n_samples=len(y_test),
                 fraud_rate=float(np.mean(y_test)),
                 pr_auc=pr_auc,
                 roc_auc=roc_auc,
