@@ -62,7 +62,7 @@ def build_model(model_name: str, seed: int, scale_pos_weight: float) -> Any:
     if model_name == "logistic_regression":
         return make_pipeline(
             StandardScaler(),
-            LogisticRegression(class_weight="balanced", max_iter=200, tol=1e-3, random_state=seed),
+            LogisticRegression(class_weight="balanced", max_iter=60, tol=1e-2, random_state=seed),
         )
     if model_name == "random_forest":
         return RandomForestClassifier(

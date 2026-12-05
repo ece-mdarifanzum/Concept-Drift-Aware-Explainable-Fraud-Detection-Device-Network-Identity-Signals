@@ -8,6 +8,6 @@
   "enable_gpu": false,
   "enable_internet": true,
   "dataset_sources": [],
-  "competition_sources": ["ieee-fraud-detection"],
+  "competition_sources": [],
   "kernel_sources": []
 }
