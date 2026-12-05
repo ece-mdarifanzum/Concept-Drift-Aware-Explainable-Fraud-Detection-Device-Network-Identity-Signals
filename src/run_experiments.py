@@ -112,7 +112,9 @@ def generate_figures(
         fig, ax = plt.subplots(figsize=(6.5, 4.0), dpi=300)
         for strat, grp in sub.groupby("strategy"):
             curve = grp.groupby("window_id")["pr_auc"].agg(["mean", "std"]).reset_index()
-            ax.plot(curve["window_id"], curve["mean"], marker="o", label=strat)
+            linestyle = "--" if strat == "drift_triggered" else "-"
+            marker = "s" if strat == "drift_triggered" else "o"
+            ax.plot(curve["window_id"], curve["mean"], marker=marker, linestyle=linestyle, label=strat)
             if curve["std"].notna().any():
                 ax.fill_between(
                     curve["window_id"],
@@ -131,15 +133,17 @@ def generate_figures(
 
     # 2. Feature ablation bar chart
     if not summary_df.empty:
-        fig, ax = plt.subplots(figsize=(6.5, 4.0), dpi=300)
+        fig, ax = plt.subplots(figsize=(6.8, 4.3), dpi=300)
         piv = summary_df.pivot_table(
             index="model_name", columns="feature_mode", values="pr_auc_mean", aggfunc="max"
         )
         piv.plot(kind="bar", ax=ax)
-        ax.set_title("Feature Group Ablation (Peak Mean PR-AUC)")
+        ax.set_title("Feature Group Ablation (Peak Mean PR-AUC)", pad=26)
         ax.set_ylabel("PR-AUC")
         ax.set_xlabel("Model")
+        ax.set_ylim(0.0, max(0.55, float(piv.max().max()) * 1.12))
         ax.grid(True, axis="y", linestyle="--", alpha=0.4)
+        ax.legend(title="Feature Mode", loc="upper center", bbox_to_anchor=(0.5, 1.14), ncol=3, frameon=True)
         fig.tight_layout()
         fig.savefig(output_dir / "fig_ablation_pr_auc.png")
         plt.close(fig)
