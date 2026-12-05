@@ -38,4 +38,10 @@ python -m venv .venv
 # Windows PowerShell: .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 pytest -q
+
+# Quick end-to-end synthetic drift smoke test (generates results/*.csv and results/*.png)
+python -m src.run_experiments --synthetic-smoke --output-dir results/smoke
+
+# Full IEEE-CIS experiment (after placing train_transaction.csv & train_identity.csv in data/raw/)
+python -m src.run_experiments --data-dir data/raw --output-dir results/ieee_cis
 ```
