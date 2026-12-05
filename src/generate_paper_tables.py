@@ -10,13 +10,14 @@ def format_summary_latex(summary_df: pd.DataFrame) -> str:
     lines = [
         r"\begin{table*}[t]",
         r"\centering",
-        r"\caption{Chronological Performance, Latency, and Statistical Comparison Across Feature Ablations and Drift Strategies}",
+        r"\caption{Chronological Performance, Identity-Logged PR-AUC, Latency, and Holm-Adjusted Significance Across Ablations and Strategies}",
         r"\label{tab:main_results}",
         r"\scriptsize",
         r"\renewcommand{\arraystretch}{0.88}",
-        r"\begin{tabular}{llccccc}",
+        r"\setlength{\tabcolsep}{4pt}",
+        r"\begin{tabular}{llcccccc}",
         r"\toprule",
-        r"Strategy & Feature Mode & Model & PR-AUC ($\mu \pm \sigma$) & MCC ($\mu \pm \sigma$) & Latency (ms/tx) & $p$-val vs. Tx-Only \\",
+        r"Strategy & Feature Mode & Model & PR-AUC ($\mu \pm \sigma$) & ID-Logged PR & MCC ($\mu \pm \sigma$) & 1-Tx (ms) & $p_{\text{Holm}}$ vs. Tx \\",
         r"\midrule",
     ]
 
@@ -27,12 +28,15 @@ def format_summary_latex(summary_df: pd.DataFrame) -> str:
         pr_std = 0.0 if pd.isna(r["pr_auc_std"]) else float(r["pr_auc_std"])
         mcc_std = 0.0 if pd.isna(r["mcc_std"]) else float(r["mcc_std"])
         pr_cell = f"{float(r['pr_auc_mean']):.4f} $\\pm$ {pr_std:.4f}"
+        id_raw = r.get("pr_auc_id_logged_mean")
+        id_cell = "--" if pd.isna(id_raw) else f"{float(id_raw):.4f}"
         mcc_cell = f"{float(r['mcc_mean']):.4f} $\\pm$ {mcc_std:.4f}"
-        lat_cell = f"{float(r['latency_ms_mean']):.4f}"
-        p_raw = r.get("wilcoxon_p_vs_tx_only")
+        lat_raw = r.get("single_tx_latency_ms_mean", r.get("latency_ms_mean"))
+        lat_cell = f"{float(lat_raw):.4f}"
+        p_raw = r.get("holm_p_vs_tx_only", r.get("wilcoxon_p_vs_tx_only"))
         p_cell = "--" if pd.isna(p_raw) else f"{float(p_raw):.4f}"
         lines.append(
-            f"{strat} & {mode} & {model} & {pr_cell} & {mcc_cell} & {lat_cell} & {p_cell} \\\\"
+            f"{strat} & {mode} & {model} & {pr_cell} & {id_cell} & {mcc_cell} & {lat_cell} & {p_cell} \\\\"
         )
 
     lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{table*}"])

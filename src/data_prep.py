@@ -47,11 +47,11 @@ def derive_device_network_signals(df: pd.DataFrame, inplace: bool = False) -> pd
     if "P_emaildomain" in out.columns and "R_emaildomain" in out.columns:
         p_dom = out["P_emaildomain"].fillna("").astype(str)
         r_dom = out["R_emaildomain"].fillna("").astype(str)
-        derived["dn_email_domain_mismatch"] = (
+        derived["tx_email_domain_mismatch"] = (
             (p_dom != "") & (r_dom != "") & (p_dom != r_dom)
         ).to_numpy(dtype=np.int8)
     else:
-        derived["dn_email_domain_mismatch"] = np.zeros(len(out), dtype=np.int8)
+        derived["tx_email_domain_mismatch"] = np.zeros(len(out), dtype=np.int8)
 
     timestamps = out["TransactionDT"].astype(float).tolist()
     if "DeviceInfo" in out.columns:
@@ -65,12 +65,12 @@ def derive_device_network_signals(df: pd.DataFrame, inplace: bool = False) -> pd
 
     if "card1" in out.columns:
         card_keys = out["card1"].fillna("").astype(str).tolist()
-        derived["dn_card_velocity_24h"] = np.array(
+        derived["tx_card_velocity_24h"] = np.array(
             compute_causal_entity_velocity(timestamps, card_keys, lookback_seconds=86400.0),
             dtype=np.int32,
         )
     else:
-        derived["dn_card_velocity_24h"] = np.zeros(len(out), dtype=np.int32)
+        derived["tx_card_velocity_24h"] = np.zeros(len(out), dtype=np.int32)
 
     return pd.concat([out, pd.DataFrame(derived, index=out.index)], axis=1)
 
@@ -87,7 +87,7 @@ def load_ieee_cis_data(
             f"Missing {tx_path}. Place IEEE-CIS train_transaction.csv and train_identity.csv in {raw_dir}."
         )
 
-    cache_name = f"ieee_cis_prepared_{max_rows}.parquet" if max_rows else "ieee_cis_prepared.parquet"
+    cache_name = f"ieee_cis_prepared_v2_{max_rows}.parquet" if max_rows else "ieee_cis_prepared_v2.parquet"
     cache_candidates = [Path("data/processed") / cache_name, raw_dir.parent / "processed" / cache_name]
     for candidate in cache_candidates:
         if candidate.exists():

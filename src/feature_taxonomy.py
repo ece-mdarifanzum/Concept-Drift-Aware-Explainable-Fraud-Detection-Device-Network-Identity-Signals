@@ -26,7 +26,7 @@ DEVICE_IDENTITY_BASE_COLS = ("DeviceType", "DeviceInfo")
 
 
 def is_device_network_column(col: str) -> bool:
-    """Return True if ``col`` belongs to device, network, or identity telemetry."""
+    """Return True if ``col`` belongs strictly to device or application-network identity telemetry."""
     if col in DEVICE_IDENTITY_BASE_COLS:
         return True
     if col.startswith("id_") and col[3:].isdigit():
@@ -37,8 +37,10 @@ def is_device_network_column(col: str) -> bool:
 
 
 def is_transaction_column(col: str) -> bool:
-    """Return True if ``col`` belongs to core transaction/card/Vesta attributes."""
+    """Return True if ``col`` belongs to core transaction/card/email/Vesta attributes."""
     if col in TRANSACTION_BASE_COLS:
+        return True
+    if col.startswith("tx_"):
         return True
     for prefix in ("C", "D", "M", "V"):
         if col.startswith(prefix) and col[1:].isdigit():

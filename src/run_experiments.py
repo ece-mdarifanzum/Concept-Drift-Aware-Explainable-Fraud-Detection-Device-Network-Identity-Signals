@@ -2,6 +2,7 @@
 
 import argparse
 from dataclasses import asdict
+import gc
 from pathlib import Path
 from typing import Any, Dict, List
 import numpy as np
@@ -32,21 +33,47 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def _paired_wilcoxon(sub_a: pd.DataFrame, sub_b: pd.DataFrame) -> float:
-    """Run paired Wilcoxon signed-rank test on PR-AUC aligned by (seed, window_id)."""
-    a = sub_a.sort_values(["seed", "window_id"])
-    b = sub_b.sort_values(["seed", "window_id"])
+def _paired_wilcoxon(
+    sub_a: pd.DataFrame,
+    sub_b: pd.DataFrame,
+    metric_col: str = "pr_auc",
+    min_window_id: int = 0,
+) -> float:
+    """Run paired Wilcoxon signed-rank test aligned by (seed, window_id)."""
+    a = sub_a[sub_a["window_id"] >= min_window_id].sort_values(["seed", "window_id"])
+    b = sub_b[sub_b["window_id"] >= min_window_id].sort_values(["seed", "window_id"])
     if len(a) != len(b) or len(a) < 5:
         return float("nan")
-    diff = a["pr_auc"].to_numpy() - b["pr_auc"].to_numpy()
+    vals_a = a[metric_col].to_numpy()
+    vals_b = b[metric_col].to_numpy()
+    valid = ~(np.isnan(vals_a) | np.isnan(vals_b))
+    if np.sum(valid) < 5:
+        return float("nan")
+    diff = vals_a[valid] - vals_b[valid]
     if not np.any(diff != 0):
         return 1.0
     _, p_val = wilcoxon(diff)
     return float(p_val)
 
 
+def holm_bonferroni(p_values: List[float]) -> List[float]:
+    """Apply Holm-Bonferroni step-down multiple-comparison adjustment, preserving NaNs."""
+    indexed = [(i, p) for i, p in enumerate(p_values) if not np.isnan(p)]
+    if not indexed:
+        return [float("nan")] * len(p_values)
+    m = len(indexed)
+    indexed.sort(key=lambda x: x[1])
+    adjusted = [float("nan")] * len(p_values)
+    running_max = 0.0
+    for rank, (orig_idx, p) in enumerate(indexed):
+        adj = min(1.0, (m - rank) * p)
+        running_max = max(running_max, adj)
+        adjusted[orig_idx] = running_max
+    return adjusted
+
+
 def summarize_and_test(window_df: pd.DataFrame) -> pd.DataFrame:
-    """Aggregate Mean +/- Std across seeds/windows and run Wilcoxon tests."""
+    """Aggregate Mean +/- Std across seeds/windows and run Holm-adjusted Wilcoxon tests."""
     group_cols = ["strategy", "feature_mode", "model_name"]
     agg = (
         window_df.groupby(group_cols, as_index=False)
@@ -57,13 +84,20 @@ def summarize_and_test(window_df: pd.DataFrame) -> pd.DataFrame:
             mcc_std=("mcc", "std"),
             f1_mean=("f1", "mean"),
             roc_auc_mean=("roc_auc", "mean"),
+            pr_auc_id_logged_mean=("pr_auc_id_logged", "mean"),
+            roc_auc_id_logged_mean=("roc_auc_id_logged", "mean"),
             latency_ms_mean=("latency_ms_per_tx", "mean"),
+            single_tx_latency_ms_mean=("single_tx_latency_ms", "mean"),
+            feature_psi_max_mean=("feature_psi_max", "mean"),
             retrains_max=("retrain_count", "max"),
         )
     )
 
     p_vs_tx: List[float] = []
+    p_id_vs_tx: List[float] = []
     p_vs_static: List[float] = []
+
+    first_w = int(window_df["window_id"].min()) if not window_df.empty else 3
     for _, row in agg.iterrows():
         cur = window_df[
             (window_df["strategy"] == row["strategy"])
@@ -76,9 +110,11 @@ def summarize_and_test(window_df: pd.DataFrame) -> pd.DataFrame:
                 & (window_df["model_name"] == row["model_name"])
                 & (window_df["feature_mode"] == "transaction_only")
             ]
-            p_vs_tx.append(_paired_wilcoxon(cur, tx_base))
+            p_vs_tx.append(_paired_wilcoxon(cur, tx_base, metric_col="pr_auc"))
+            p_id_vs_tx.append(_paired_wilcoxon(cur, tx_base, metric_col="pr_auc_id_logged"))
         else:
             p_vs_tx.append(float("nan"))
+            p_id_vs_tx.append(float("nan"))
 
         if row["strategy"] != "static":
             st_base = window_df[
@@ -86,12 +122,17 @@ def summarize_and_test(window_df: pd.DataFrame) -> pd.DataFrame:
                 & (window_df["model_name"] == row["model_name"])
                 & (window_df["feature_mode"] == row["feature_mode"])
             ]
-            p_vs_static.append(_paired_wilcoxon(cur, st_base))
+            # Exclude first_w where static and adaptive models share identical [W0, W1] fit
+            p_vs_static.append(_paired_wilcoxon(cur, st_base, metric_col="pr_auc", min_window_id=first_w + 1))
         else:
             p_vs_static.append(float("nan"))
 
     agg["wilcoxon_p_vs_tx_only"] = p_vs_tx
+    agg["holm_p_vs_tx_only"] = holm_bonferroni(p_vs_tx)
+    agg["wilcoxon_p_id_logged_vs_tx"] = p_id_vs_tx
+    agg["holm_p_id_logged_vs_tx"] = holm_bonferroni(p_id_vs_tx)
     agg["wilcoxon_p_vs_static"] = p_vs_static
+    agg["holm_p_vs_static"] = holm_bonferroni(p_vs_static)
     return agg.sort_values(["pr_auc_mean", "mcc_mean"], ascending=False).reset_index(drop=True)
 
 
@@ -109,29 +150,37 @@ def generate_figures(
     if not comb.empty:
         best_model = summary_df.iloc[0]["model_name"]
         sub = comb[comb["model_name"] == best_model]
-        fig, ax = plt.subplots(figsize=(6.5, 4.0), dpi=300)
-        for strat, grp in sub.groupby("strategy"):
+        style_map = {
+            "static": ("o", "-"),
+            "expanding_window": ("^", "-."),
+            "sliding_window": ("D", "-"),
+            "feature_drift_triggered": ("s", "--"),
+        }
+        fig, ax = plt.subplots(figsize=(6.8, 4.2), dpi=300)
+        for strat in DRIFT_STRATEGIES:
+            grp = sub[sub["strategy"] == strat]
+            if grp.empty:
+                continue
+            marker, linestyle = style_map.get(strat, ("o", "-"))
             curve = grp.groupby("window_id")["pr_auc"].agg(["mean", "std"]).reset_index()
-            linestyle = "--" if strat == "drift_triggered" else "-"
-            marker = "s" if strat == "drift_triggered" else "o"
             ax.plot(curve["window_id"], curve["mean"], marker=marker, linestyle=linestyle, label=strat)
             if curve["std"].notna().any():
                 ax.fill_between(
                     curve["window_id"],
                     curve["mean"] - curve["std"].fillna(0),
                     curve["mean"] + curve["std"].fillna(0),
-                    alpha=0.15,
+                    alpha=0.12,
                 )
         ax.set_title(f"Chronological Concept Drift ({best_model}, Combined Features)")
         ax.set_xlabel("Chronological Test Window")
         ax.set_ylabel("PR-AUC")
         ax.grid(True, linestyle="--", alpha=0.4)
-        ax.legend()
+        ax.legend(fontsize=8)
         fig.tight_layout()
         fig.savefig(output_dir / "fig_drift_curves.png")
         plt.close(fig)
 
-    # 2. Feature ablation bar chart
+    # 2. Feature ablation bar chart (overall vs identity-logged subset)
     if not summary_df.empty:
         fig, ax = plt.subplots(figsize=(6.8, 4.3), dpi=300)
         piv = summary_df.pivot_table(
@@ -148,22 +197,31 @@ def generate_figures(
         fig.savefig(output_dir / "fig_ablation_pr_auc.png")
         plt.close(fig)
 
-    # 3. SHAP drift comparison between earliest and latest evaluated windows
+    # 3. SHAP drift comparison strictly aligned with sliding_window LightGBM (matches Table IV)
     if not shap_df.empty:
-        early_w = int(shap_df["window_id"].min())
-        late_w = int(shap_df["window_id"].max())
-        early = shap_df[shap_df["window_id"] == early_w].groupby("feature")["mean_abs_shap"].mean()
-        late = shap_df[shap_df["window_id"] == late_w].groupby("feature")["mean_abs_shap"].mean()
-        top_feats = (early + late).fillna(0).sort_values(ascending=False).head(10).index
-        comp = pd.DataFrame({"Early Window": early.reindex(top_feats).fillna(0), "Late Window": late.reindex(top_feats).fillna(0)})
-        fig, ax = plt.subplots(figsize=(6.8, 4.2), dpi=300)
-        comp.iloc[::-1].plot(kind="barh", ax=ax)
-        ax.set_title("SHAP Attribution Shift (Early vs. Late Window)")
-        ax.set_xlabel("Mean |SHAP value|")
-        ax.grid(True, axis="x", linestyle="--", alpha=0.4)
-        fig.tight_layout()
-        fig.savefig(output_dir / "fig_shap_drift.png")
-        plt.close(fig)
+        target_model = "lightgbm" if "lightgbm" in shap_df["model_name"].values else str(shap_df["model_name"].iloc[0])
+        target_strat = "sliding_window" if "sliding_window" in shap_df["strategy"].values else str(shap_df["strategy"].iloc[0])
+        sl = shap_df[(shap_df["model_name"] == target_model) & (shap_df["strategy"] == target_strat)]
+        if not sl.empty:
+            early_w = int(sl["window_id"].min())
+            late_w = int(sl["window_id"].max())
+            early = sl[sl["window_id"] == early_w].groupby("feature")["mean_abs_shap"].mean()
+            late = sl[sl["window_id"] == late_w].groupby("feature")["mean_abs_shap"].mean()
+            top_feats = (early + late).fillna(0).sort_values(ascending=False).head(10).index
+            comp = pd.DataFrame(
+                {
+                    f"Early (W{early_w})": early.reindex(top_feats).fillna(0),
+                    f"Late (W{late_w})": late.reindex(top_feats).fillna(0),
+                }
+            )
+            fig, ax = plt.subplots(figsize=(6.8, 4.2), dpi=300)
+            comp.iloc[::-1].plot(kind="barh", ax=ax)
+            ax.set_title(f"TreeSHAP Attribution Shift ({target_model}, {target_strat})")
+            ax.set_xlabel("Mean |SHAP value|")
+            ax.grid(True, axis="x", linestyle="--", alpha=0.4)
+            fig.tight_layout()
+            fig.savefig(output_dir / "fig_shap_drift.png")
+            plt.close(fig)
 
 
 def main() -> None:
@@ -190,7 +248,6 @@ def main() -> None:
     idx_windows = make_chronological_windows(df[time_col].tolist(), n_windows=n_windows)
     window_dfs = [df.iloc[idxs].reset_index(drop=True) for idxs in idx_windows]
     all_columns = list(df.columns)
-    import gc
     del df
     gc.collect()
 
@@ -205,8 +262,13 @@ def main() -> None:
         for strategy in DRIFT_STRATEGIES:
             for model_name in models:
                 for seed in seeds:
-                    print(f"[RUN] mode={mode} model={model_name} strategy={strategy} seed={seed}", flush=True)
-                    compute_shap = mode == "combined" and seed == seeds[0] and strategy in ("static", "sliding_window")
+                    print(f"[RUN] mode={mode} strategy={strategy} model={model_name} seed={seed}", flush=True)
+                    compute_shap = (
+                        mode == "combined"
+                        and seed == seeds[0]
+                        and model_name in ("lightgbm", "xgboost")
+                        and strategy in ("static", "sliding_window", "feature_drift_triggered")
+                    )
                     evals, shaps = run_chronological_strategy(
                         window_dfs=window_dfs,
                         feature_cols=feat_cols,
@@ -222,6 +284,7 @@ def main() -> None:
                     eval_rows.extend(asdict(e) for e in evals)
                     shap_rows.extend(shaps)
         prep_cache.clear()
+        gc.collect()
 
     window_df = pd.DataFrame(eval_rows)
     summary_df = summarize_and_test(window_df)

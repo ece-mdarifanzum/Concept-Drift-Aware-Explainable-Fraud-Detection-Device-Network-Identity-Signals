@@ -1,49 +1,38 @@
 \begin{table*}[t]
 \centering
-\caption{Chronological Performance, Latency, and Statistical Comparison Across Feature Ablations and Drift Strategies}
+\caption{Chronological Performance, Identity-Logged PR-AUC, Latency, and Holm-Adjusted Significance Across Ablations and Strategies}
 \label{tab:main_results}
 \scriptsize
 \renewcommand{\arraystretch}{0.88}
-\begin{tabular}{llccccc}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llcccccc}
 \toprule
-Strategy & Feature Mode & Model & PR-AUC ($\mu \pm \sigma$) & MCC ($\mu \pm \sigma$) & Latency (ms/tx) & $p$-val vs. Tx-Only \\
+Strategy & Feature Mode & Model & PR-AUC ($\mu \pm \sigma$) & ID-Logged PR & MCC ($\mu \pm \sigma$) & 1-Tx (ms) & $p_{\text{Holm}}$ vs. Tx \\
 \midrule
-sliding\_window & combined & lightgbm & 0.4904 $\pm$ 0.0130 & 0.4484 $\pm$ 0.0078 & 0.0068 & 0.1876 \\
-sliding\_window & transaction\_only & lightgbm & 0.4883 $\pm$ 0.0102 & 0.4446 $\pm$ 0.0093 & 0.0064 & -- \\
-sliding\_window & transaction\_only & xgboost & 0.4834 $\pm$ 0.0156 & 0.4429 $\pm$ 0.0161 & 0.0028 & -- \\
-sliding\_window & combined & xgboost & 0.4826 $\pm$ 0.0130 & 0.4443 $\pm$ 0.0106 & 0.0028 & 0.7615 \\
-drift\_triggered & transaction\_only & lightgbm & 0.4779 $\pm$ 0.0077 & 0.4498 $\pm$ 0.0094 & 0.0067 & -- \\
-static & transaction\_only & lightgbm & 0.4779 $\pm$ 0.0077 & 0.4498 $\pm$ 0.0094 & 0.0064 & -- \\
-drift\_triggered & combined & lightgbm & 0.4770 $\pm$ 0.0060 & 0.4507 $\pm$ 0.0119 & 0.0069 & 0.5245 \\
-static & combined & lightgbm & 0.4770 $\pm$ 0.0060 & 0.4507 $\pm$ 0.0119 & 0.0067 & 0.5245 \\
-drift\_triggered & transaction\_only & xgboost & 0.4687 $\pm$ 0.0090 & 0.4407 $\pm$ 0.0100 & 0.0027 & -- \\
-static & transaction\_only & xgboost & 0.4687 $\pm$ 0.0090 & 0.4407 $\pm$ 0.0100 & 0.0027 & -- \\
-drift\_triggered & combined & xgboost & 0.4684 $\pm$ 0.0072 & 0.4408 $\pm$ 0.0103 & 0.0028 & 0.9780 \\
-static & combined & xgboost & 0.4684 $\pm$ 0.0072 & 0.4408 $\pm$ 0.0103 & 0.0028 & 0.9780 \\
-sliding\_window & transaction\_only & random\_forest & 0.4197 $\pm$ 0.0157 & 0.3969 $\pm$ 0.0159 & 0.0061 & -- \\
-sliding\_window & combined & random\_forest & 0.4191 $\pm$ 0.0163 & 0.4020 $\pm$ 0.0173 & 0.0064 & 0.5614 \\
-drift\_triggered & transaction\_only & random\_forest & 0.4115 $\pm$ 0.0103 & 0.3976 $\pm$ 0.0149 & 0.0059 & -- \\
-static & transaction\_only & random\_forest & 0.4115 $\pm$ 0.0103 & 0.3976 $\pm$ 0.0149 & 0.0060 & -- \\
-static & combined & random\_forest & 0.4054 $\pm$ 0.0083 & 0.3934 $\pm$ 0.0120 & 0.0061 & 0.0043 \\
-drift\_triggered & combined & random\_forest & 0.4054 $\pm$ 0.0083 & 0.3934 $\pm$ 0.0120 & 0.0061 & 0.0043 \\
-sliding\_window & combined & logistic\_regression & 0.3092 $\pm$ 0.1091 & 0.3481 $\pm$ 0.0548 & 0.0034 & 0.0006 \\
-drift\_triggered & combined & logistic\_regression & 0.3046 $\pm$ 0.1044 & 0.3470 $\pm$ 0.0551 & 0.0036 & 0.0006 \\
-static & combined & logistic\_regression & 0.3046 $\pm$ 0.1044 & 0.3470 $\pm$ 0.0551 & 0.0034 & 0.0006 \\
-sliding\_window & transaction\_only & logistic\_regression & 0.3003 $\pm$ 0.1078 & 0.3412 $\pm$ 0.0576 & 0.0032 & -- \\
-drift\_triggered & transaction\_only & logistic\_regression & 0.2933 $\pm$ 0.1029 & 0.3351 $\pm$ 0.0579 & 0.0031 & -- \\
-static & transaction\_only & logistic\_regression & 0.2933 $\pm$ 0.1029 & 0.3351 $\pm$ 0.0579 & 0.0032 & -- \\
-sliding\_window & device\_network\_only & lightgbm & 0.1840 $\pm$ 0.0109 & 0.2317 $\pm$ 0.0247 & 0.0033 & -- \\
-drift\_triggered & device\_network\_only & lightgbm & 0.1808 $\pm$ 0.0062 & 0.2221 $\pm$ 0.0096 & 0.0034 & -- \\
-static & device\_network\_only & lightgbm & 0.1808 $\pm$ 0.0062 & 0.2221 $\pm$ 0.0096 & 0.0034 & -- \\
-sliding\_window & device\_network\_only & xgboost & 0.1734 $\pm$ 0.0151 & 0.2187 $\pm$ 0.0246 & 0.0020 & -- \\
-drift\_triggered & device\_network\_only & xgboost & 0.1648 $\pm$ 0.0070 & 0.1943 $\pm$ 0.0079 & 0.0021 & -- \\
-static & device\_network\_only & xgboost & 0.1648 $\pm$ 0.0070 & 0.1943 $\pm$ 0.0079 & 0.0020 & -- \\
-sliding\_window & device\_network\_only & random\_forest & 0.1473 $\pm$ 0.0169 & 0.1654 $\pm$ 0.0387 & 0.0027 & -- \\
-drift\_triggered & device\_network\_only & random\_forest & 0.1333 $\pm$ 0.0073 & 0.1251 $\pm$ 0.0095 & 0.0027 & -- \\
-static & device\_network\_only & random\_forest & 0.1333 $\pm$ 0.0073 & 0.1251 $\pm$ 0.0095 & 0.0027 & -- \\
-sliding\_window & device\_network\_only & logistic\_regression & 0.1286 $\pm$ 0.0081 & 0.1666 $\pm$ 0.0110 & 0.0004 & -- \\
-drift\_triggered & device\_network\_only & logistic\_regression & 0.1267 $\pm$ 0.0025 & 0.1663 $\pm$ 0.0110 & 0.0004 & -- \\
-static & device\_network\_only & logistic\_regression & 0.1267 $\pm$ 0.0025 & 0.1663 $\pm$ 0.0110 & 0.0004 & -- \\
+expanding\_window & combined & random\_forest & 0.0890 $\pm$ 0.0509 & 0.0681 & 0.0411 $\pm$ 0.0914 & 27.4239 & 0.7500 \\
+sliding\_window & combined & lightgbm & 0.0888 $\pm$ 0.0394 & 0.0674 & 0.0366 $\pm$ 0.0982 & 2.7994 & 1.0000 \\
+sliding\_window & combined & random\_forest & 0.0861 $\pm$ 0.0483 & 0.0632 & 0.0317 $\pm$ 0.0966 & 28.7200 & 1.0000 \\
+feature\_drift\_triggered & combined & lightgbm & 0.0853 $\pm$ 0.0439 & 0.0656 & 0.0345 $\pm$ 0.1000 & 1.3501 & 1.0000 \\
+sliding\_window & transaction\_only & lightgbm & 0.0835 $\pm$ 0.0315 & 0.0658 & 0.0728 $\pm$ 0.0638 & 1.2368 & -- \\
+static & combined & random\_forest & 0.0823 $\pm$ 0.0545 & 0.0670 & 0.0687 $\pm$ 0.0823 & 27.2614 & 1.0000 \\
+expanding\_window & combined & lightgbm & 0.0819 $\pm$ 0.0453 & 0.0613 & 0.0450 $\pm$ 0.0918 & 1.2903 & 1.0000 \\
+feature\_drift\_triggered & combined & random\_forest & 0.0810 $\pm$ 0.0540 & 0.0593 & 0.0300 $\pm$ 0.0978 & 28.1684 & 1.0000 \\
+static & combined & lightgbm & 0.0805 $\pm$ 0.0487 & 0.0608 & 0.0493 $\pm$ 0.0898 & 1.3253 & 1.0000 \\
+feature\_drift\_triggered & transaction\_only & lightgbm & 0.0780 $\pm$ 0.0358 & 0.0585 & 0.0553 $\pm$ 0.0825 & 1.5553 & -- \\
+expanding\_window & transaction\_only & lightgbm & 0.0778 $\pm$ 0.0367 & 0.0548 & 0.0385 $\pm$ 0.0897 & 1.2712 & -- \\
+sliding\_window & transaction\_only & random\_forest & 0.0765 $\pm$ 0.0268 & 0.0715 & 0.0377 $\pm$ 0.0662 & 26.4485 & -- \\
+static & transaction\_only & lightgbm & 0.0742 $\pm$ 0.0403 & 0.0553 & 0.0405 $\pm$ 0.0891 & 1.2089 & -- \\
+expanding\_window & transaction\_only & random\_forest & 0.0690 $\pm$ 0.0300 & 0.0563 & 0.0421 $\pm$ 0.0645 & 28.9178 & -- \\
+feature\_drift\_triggered & transaction\_only & random\_forest & 0.0681 $\pm$ 0.0312 & 0.0632 & 0.0345 $\pm$ 0.0690 & 29.9981 & -- \\
+static & transaction\_only & random\_forest & 0.0681 $\pm$ 0.0312 & 0.0632 & 0.0345 $\pm$ 0.0690 & 37.2644 & -- \\
+static & device\_network\_only & lightgbm & 0.0431 $\pm$ 0.0077 & 0.0647 & 0.0076 $\pm$ 0.0298 & 1.2558 & -- \\
+sliding\_window & device\_network\_only & lightgbm & 0.0399 $\pm$ 0.0051 & 0.0697 & -0.0152 $\pm$ 0.0245 & 1.5182 & -- \\
+expanding\_window & device\_network\_only & lightgbm & 0.0377 $\pm$ 0.0082 & 0.0675 & -0.0216 $\pm$ 0.0171 & 1.1968 & -- \\
+feature\_drift\_triggered & device\_network\_only & lightgbm & 0.0367 $\pm$ 0.0086 & 0.0644 & -0.0255 $\pm$ 0.0027 & 1.2577 & -- \\
+feature\_drift\_triggered & device\_network\_only & random\_forest & 0.0363 $\pm$ 0.0082 & 0.0605 & -0.0396 $\pm$ 0.0309 & 30.4591 & -- \\
+sliding\_window & device\_network\_only & random\_forest & 0.0360 $\pm$ 0.0086 & 0.0593 & -0.0220 $\pm$ 0.0296 & 31.6477 & -- \\
+expanding\_window & device\_network\_only & random\_forest & 0.0359 $\pm$ 0.0089 & 0.0616 & -0.0306 $\pm$ 0.0377 & 26.5829 & -- \\
+static & device\_network\_only & random\_forest & 0.0359 $\pm$ 0.0088 & 0.0881 & -0.0396 $\pm$ 0.0309 & 26.5360 & -- \\
 \bottomrule
 \end{tabular}
 \end{table*}

@@ -17,18 +17,33 @@ class TestFeatureTaxonomy(unittest.TestCase):
             "TransactionAmt",
             "card1",
             "V12",
+            "tx_card_velocity_24h",
+            "tx_email_domain_mismatch",
             "DeviceType",
             "DeviceInfo",
             "id_31",
             "dn_identity_missing_count",
+            "dn_device_velocity_24h",
         ]
         self.assertEqual(
             select_feature_columns(cols, "transaction_only"),
-            ["TransactionAmt", "card1", "V12"],
+            [
+                "TransactionAmt",
+                "card1",
+                "V12",
+                "tx_card_velocity_24h",
+                "tx_email_domain_mismatch",
+            ],
         )
         self.assertEqual(
             select_feature_columns(cols, "device_network_only"),
-            ["DeviceType", "DeviceInfo", "id_31", "dn_identity_missing_count"],
+            [
+                "DeviceType",
+                "DeviceInfo",
+                "id_31",
+                "dn_identity_missing_count",
+                "dn_device_velocity_24h",
+            ],
         )
         self.assertEqual(
             select_feature_columns(cols, "combined"),
@@ -36,10 +51,13 @@ class TestFeatureTaxonomy(unittest.TestCase):
                 "TransactionAmt",
                 "card1",
                 "V12",
+                "tx_card_velocity_24h",
+                "tx_email_domain_mismatch",
                 "DeviceType",
                 "DeviceInfo",
                 "id_31",
                 "dn_identity_missing_count",
+                "dn_device_velocity_24h",
             ],
         )
 
