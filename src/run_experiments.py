@@ -145,10 +145,28 @@ def generate_figures(
     """Create 300-DPI IEEE-ready plots for drift curves, ablations, and SHAP shift."""
     import matplotlib.pyplot as plt
 
+    model_labels = {
+        "lightgbm": "LightGBM",
+        "xgboost": "XGBoost",
+        "random_forest": "Random Forest",
+        "logistic_regression": "SGD-LR",
+    }
+    strat_labels = {
+        "static": "Static",
+        "expanding_window": "Expanding Window",
+        "sliding_window": "Sliding Window",
+        "feature_drift_triggered": "Feature+Score PSI",
+    }
+    mode_labels = {
+        "combined": "Combined",
+        "transaction_only": "Transaction-Only",
+        "device_network_only": "Device-Network Only",
+    }
+
     # 1. Concept drift curve (PR-AUC across chronological future windows for combined features)
     comb = window_df[window_df["feature_mode"] == "combined"]
     if not comb.empty:
-        best_model = summary_df.iloc[0]["model_name"]
+        best_model = str(summary_df.iloc[0]["model_name"])
         sub = comb[comb["model_name"] == best_model]
         style_map = {
             "static": ("o", "-"),
@@ -163,7 +181,13 @@ def generate_figures(
                 continue
             marker, linestyle = style_map.get(strat, ("o", "-"))
             curve = grp.groupby("window_id")["pr_auc"].agg(["mean", "std"]).reset_index()
-            ax.plot(curve["window_id"], curve["mean"], marker=marker, linestyle=linestyle, label=strat)
+            ax.plot(
+                curve["window_id"],
+                curve["mean"],
+                marker=marker,
+                linestyle=linestyle,
+                label=strat_labels.get(strat, strat),
+            )
             if curve["std"].notna().any():
                 ax.fill_between(
                     curve["window_id"],
@@ -171,7 +195,12 @@ def generate_figures(
                     curve["mean"] + curve["std"].fillna(0),
                     alpha=0.12,
                 )
-        ax.set_title(f"Chronological Concept Drift ({best_model}, Combined Features)")
+        windows_sorted = sorted(int(w) for w in sub["window_id"].unique())
+        ax.set_xticks(windows_sorted)
+        ax.set_xticklabels([f"W{w}" for w in windows_sorted])
+        ax.set_title(
+            f"Chronological Concept Drift ({model_labels.get(best_model, best_model)}, Combined Features)"
+        )
         ax.set_xlabel("Chronological Test Window")
         ax.set_ylabel("PR-AUC")
         ax.grid(True, linestyle="--", alpha=0.4)
@@ -180,24 +209,29 @@ def generate_figures(
         fig.savefig(output_dir / "fig_drift_curves.png")
         plt.close(fig)
 
-    # 2. Feature ablation bar chart (overall vs identity-logged subset)
+    # 2. Feature ablation bar chart (peak mean PR-AUC across feature modes)
     if not summary_df.empty:
-        fig, ax = plt.subplots(figsize=(6.8, 4.3), dpi=300)
+        fig, ax = plt.subplots(figsize=(6.8, 4.4), dpi=300)
         piv = summary_df.pivot_table(
             index="model_name", columns="feature_mode", values="pr_auc_mean", aggfunc="max"
         )
-        piv.plot(kind="bar", ax=ax)
-        ax.set_title("Feature Group Ablation (Peak Mean PR-AUC)", pad=26)
+        ordered_models = [m for m in ("lightgbm", "xgboost", "random_forest", "logistic_regression") if m in piv.index]
+        ordered_modes = [m for m in ("combined", "transaction_only", "device_network_only") if m in piv.columns]
+        piv = piv.reindex(index=ordered_models, columns=ordered_modes)
+        piv.index = [model_labels.get(str(m), str(m)) for m in piv.index]
+        piv.columns = [mode_labels.get(str(c), str(c)) for c in piv.columns]
+        piv.plot(kind="bar", ax=ax, rot=0)
+        ax.set_title("Feature Group Ablation (Peak Mean PR-AUC)", pad=28)
         ax.set_ylabel("PR-AUC")
         ax.set_xlabel("Model")
-        ax.set_ylim(0.0, max(0.55, float(piv.max().max()) * 1.12))
+        ax.set_ylim(0.0, max(0.58, float(piv.max().max()) * 1.18))
         ax.grid(True, axis="y", linestyle="--", alpha=0.4)
         ax.legend(title="Feature Mode", loc="upper center", bbox_to_anchor=(0.5, 1.14), ncol=3, frameon=True)
         fig.tight_layout()
         fig.savefig(output_dir / "fig_ablation_pr_auc.png")
         plt.close(fig)
 
-    # 3. SHAP drift comparison strictly aligned with sliding_window LightGBM (matches Table IV)
+    # 3. SHAP drift comparison strictly aligned with sliding_window LightGBM
     if not shap_df.empty:
         target_model = "lightgbm" if "lightgbm" in shap_df["model_name"].values else str(shap_df["model_name"].iloc[0])
         target_strat = "sliding_window" if "sliding_window" in shap_df["strategy"].values else str(shap_df["strategy"].iloc[0])
@@ -216,8 +250,11 @@ def generate_figures(
             )
             fig, ax = plt.subplots(figsize=(6.8, 4.2), dpi=300)
             comp.iloc[::-1].plot(kind="barh", ax=ax)
-            ax.set_title(f"TreeSHAP Attribution Shift ({target_model}, {target_strat})")
+            ax.set_title(
+                f"Top-10 TreeSHAP Magnitude ({model_labels.get(target_model, target_model)}, {strat_labels.get(target_strat, target_strat)})"
+            )
             ax.set_xlabel("Mean |SHAP value|")
+            ax.set_ylabel("Feature")
             ax.grid(True, axis="x", linestyle="--", alpha=0.4)
             fig.tight_layout()
             fig.savefig(output_dir / "fig_shap_drift.png")
