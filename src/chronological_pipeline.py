@@ -96,3 +96,23 @@ def compute_binary_metrics(
         mcc=mcc,
         fpr=fpr,
     )
+
+
+def recall_at_target_fpr(
+    y_true: Sequence[int],
+    y_prob: Sequence[float],
+    target_fpr: float = 0.02,
+) -> float:
+    """Compute recall at the exact empirical threshold matching ``target_fpr`` on negatives."""
+    if len(y_true) != len(y_prob):
+        raise ValueError("y_true and y_prob must have identical length")
+    pos_scores = [float(p) for y, p in zip(y_true, y_prob) if y == 1]
+    neg_scores = sorted(float(p) for y, p in zip(y_true, y_prob) if y == 0)
+    if not pos_scores or not neg_scores:
+        return 0.0
+    neg_count = len(neg_scores)
+    # Match (1 - target_fpr) quantile on negative scores cleanly with strict >=
+    k = max(0, min(neg_count - 1, int(math.floor((1.0 - target_fpr) * (neg_count - 1)))))
+    cutoff = neg_scores[k]
+    hits = sum(1 for p in pos_scores if p >= cutoff)
+    return hits / len(pos_scores)

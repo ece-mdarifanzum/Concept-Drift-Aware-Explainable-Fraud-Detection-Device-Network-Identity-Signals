@@ -5,6 +5,7 @@ import unittest
 from src.chronological_pipeline import (
     compute_binary_metrics,
     make_chronological_windows,
+    recall_at_target_fpr,
 )
 
 
@@ -26,6 +27,13 @@ class TestChronologicalPipeline(unittest.TestCase):
         self.assertAlmostEqual(m.precision, 2.0 / 3.0)
         self.assertAlmostEqual(m.fpr, 0.25)
         self.assertGreater(m.mcc, 0.6)
+
+    def test_recall_at_target_fpr(self) -> None:
+        y_true = [1] + [0] * 100
+        y_prob = [0.99] + [i / 100.0 for i in range(100)]
+        self.assertAlmostEqual(recall_at_target_fpr(y_true, y_prob, target_fpr=0.02), 1.0)
+        y_prob_low = [0.50] + [i / 100.0 for i in range(100)]
+        self.assertAlmostEqual(recall_at_target_fpr(y_true, y_prob_low, target_fpr=0.02), 0.0)
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from src.chronological_pipeline import compute_binary_metrics
+from src.chronological_pipeline import compute_binary_metrics, recall_at_target_fpr
 from src.data_prep import fit_transform_preprocessor
 
 DRIFT_STRATEGIES = (
@@ -40,6 +40,7 @@ class WindowEvaluation:
     precision: float
     recall: float
     fpr: float
+    recall_at_2pct_fpr: float
     n_id_logged: int
     pr_auc_id_logged: float
     roc_auc_id_logged: float
@@ -306,7 +307,7 @@ def _get_preprocessed_matrices(
 
     result = (x_train, y_train, eval_tuples)
     if cache is not None:
-        while len(cache) >= 24:
+        while len(cache) >= 6:
             cache.pop(next(iter(cache)))
         cache[key] = result
     return result
@@ -424,6 +425,7 @@ def run_chronological_strategy(
         pr_auc = float(average_precision_score(y_test, probs)) if len(np.unique(y_test)) > 1 else 0.0
         roc_auc = float(roc_auc_score(y_test, probs)) if len(np.unique(y_test)) > 1 else 0.5
         bm = compute_binary_metrics(y_test.tolist(), probs.tolist(), threshold=threshold)
+        eq_rec = recall_at_target_fpr(y_test.tolist(), probs.tolist(), target_fpr=target_fpr)
 
         n_id, pr_id, roc_id, mcc_id = _subset_metrics(y_test, probs, id_mask, threshold)
         _, pr_no_id, roc_no_id, _ = _subset_metrics(y_test, probs, ~id_mask, threshold)
@@ -444,6 +446,7 @@ def run_chronological_strategy(
                 precision=bm.precision,
                 recall=bm.recall,
                 fpr=bm.fpr,
+                recall_at_2pct_fpr=eq_rec,
                 n_id_logged=n_id,
                 pr_auc_id_logged=pr_id,
                 roc_auc_id_logged=roc_id,
