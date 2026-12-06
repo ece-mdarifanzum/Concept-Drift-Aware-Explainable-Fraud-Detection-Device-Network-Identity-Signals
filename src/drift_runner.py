@@ -91,7 +91,7 @@ def build_model(model_name: str, seed: int, scale_pos_weight: float) -> Any:
             max_depth=10,
             max_samples=0.25,
             class_weight="balanced_subsample",
-            n_jobs=2,
+            n_jobs=4,
             random_state=seed,
         )
     if model_name == "hist_gradient_boosting":
@@ -193,7 +193,7 @@ def calibrate_threshold_at_fpr(
 def _predict_probs_with_latency(
     model: Any,
     x_mat: np.ndarray,
-    single_tx_probes: int = 50,
+    single_tx_probes: int = 30,
 ) -> Tuple[np.ndarray, float, float]:
     t0 = time.perf_counter()
     probs = model.predict_proba(x_mat)[:, 1]
@@ -202,10 +202,18 @@ def _predict_probs_with_latency(
 
     n_probes = min(single_tx_probes, len(x_mat))
     if n_probes > 0:
-        ts0 = time.perf_counter()
-        for i in range(n_probes):
-            model.predict_proba(x_mat[i : i + 1])
-        single_ms = ((time.perf_counter() - ts0) * 1000.0) / n_probes
+        restore_jobs = None
+        if isinstance(model, RandomForestClassifier):
+            restore_jobs = model.n_jobs
+            model.n_jobs = 1
+        try:
+            ts0 = time.perf_counter()
+            for i in range(n_probes):
+                model.predict_proba(x_mat[i : i + 1])
+            single_ms = ((time.perf_counter() - ts0) * 1000.0) / n_probes
+        finally:
+            if restore_jobs is not None:
+                model.n_jobs = restore_jobs
     else:
         single_ms = batch_per_tx
     return probs.astype(np.float64), float(batch_per_tx), float(single_ms)
@@ -298,8 +306,8 @@ def _get_preprocessed_matrices(
 
     result = (x_train, y_train, eval_tuples)
     if cache is not None:
-        if len(cache) >= 2:
-            cache.clear()
+        while len(cache) >= 24:
+            cache.pop(next(iter(cache)))
         cache[key] = result
     return result
 
@@ -340,6 +348,7 @@ def run_chronological_strategy(
     seed: int,
     train_window_count: int = 2,
     val_window_offset: int = 1,
+    label_delay_windows: int = 0,
     psi_threshold: float = 0.10,
     feature_psi_threshold: float = 0.05,
     target_fpr: float = 0.02,
@@ -349,12 +358,14 @@ def run_chronological_strategy(
     """Run one strategy across sequential future test windows without temporal leakage."""
     if strategy not in DRIFT_STRATEGIES:
         raise ValueError(f"Unknown strategy '{strategy}'")
-    first_test_idx = train_window_count + val_window_offset
+    if label_delay_windows < 0:
+        raise ValueError("label_delay_windows must be >= 0")
+    first_test_idx = train_window_count + val_window_offset + label_delay_windows
     if len(window_dfs) <= first_test_idx:
-        raise ValueError("Not enough chronological windows for train + val + test.")
+        raise ValueError("Not enough chronological windows for train + val + label_delay + test.")
 
     initial_train = list(range(train_window_count))
-    initial_val = train_window_count
+    initial_val = train_window_count + val_window_offset - 1
     model, active_train_indices, threshold, ref_probs, ref_x_val = _fit_on_windows(
         window_dfs,
         initial_train,
@@ -389,7 +400,7 @@ def run_chronological_strategy(
             )
         )
         if should_retrain and w_idx > first_test_idx:
-            val_idx = w_idx - 1
+            val_idx = w_idx - 1 - label_delay_windows
             train_start = 0 if strategy == "expanding_window" else max(0, val_idx - train_window_count)
             train_indices = list(range(train_start, val_idx))
             model, active_train_indices, threshold, ref_probs, ref_x_val = _fit_on_windows(

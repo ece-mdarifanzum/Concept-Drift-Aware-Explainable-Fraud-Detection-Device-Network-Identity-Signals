@@ -7,9 +7,10 @@ data:
   raw_dir: data/raw
   time_column: TransactionDT
   target_column: isFraud
-  n_chronological_windows: 6
-  train_windows: 2
+  n_chronological_windows: 12
+  train_windows: 3
   val_windows: 1
+  label_delay_windows: 1
 
 feature_groups:
   include_transaction: true

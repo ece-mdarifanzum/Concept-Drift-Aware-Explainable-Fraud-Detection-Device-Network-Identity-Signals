@@ -5,13 +5,17 @@ from pathlib import Path
 import pandas as pd
 
 
-def format_summary_latex(summary_df: pd.DataFrame) -> str:
+def format_summary_latex(
+    summary_df: pd.DataFrame,
+    caption: str = "Chronological Performance, Identity-Logged PR-AUC, Latency, and Holm-Adjusted Significance Across Ablations and Strategies",
+    label: str = "tab:main_results",
+) -> str:
     """Format ``summary_stats.csv`` into an IEEE two-column booktabs LaTeX table."""
     lines = [
         r"\begin{table*}[t]",
         r"\centering",
-        r"\caption{Chronological Performance, Identity-Logged PR-AUC, Latency, and Holm-Adjusted Significance Across Ablations and Strategies}",
-        r"\label{tab:main_results}",
+        f"\\caption{{{caption}}}",
+        f"\\label{{{label}}}",
         r"\scriptsize",
         r"\renewcommand{\arraystretch}{0.88}",
         r"\setlength{\tabcolsep}{4pt}",
@@ -44,7 +48,7 @@ def format_summary_latex(summary_df: pd.DataFrame) -> str:
 
 
 def generate_tables(results_dir: Path, tables_dir: Path) -> Path:
-    """Read ``summary_stats.csv`` from ``results_dir`` and write ``tab_main_results.tex``."""
+    """Read summary CSVs from ``results_dir`` and write IEEE LaTeX tables."""
     summary_path = results_dir / "summary_stats.csv"
     if not summary_path.exists():
         raise FileNotFoundError(f"Missing {summary_path}")
@@ -53,6 +57,19 @@ def generate_tables(results_dir: Path, tables_dir: Path) -> Path:
     tables_dir.mkdir(parents=True, exist_ok=True)
     out_path = tables_dir / "tab_main_results.tex"
     out_path.write_text(format_summary_latex(summary_df), encoding="utf-8")
+
+    logged_path = results_dir / "logged_only_summary_stats.csv"
+    if logged_path.exists():
+        logged_df = pd.read_csv(logged_path)
+        logged_out = tables_dir / "tab_logged_only_results.tex"
+        logged_out.write_text(
+            format_summary_latex(
+                logged_df,
+                caption="Dedicated Identity-Logged Cohort Models (Trained and Evaluated Exclusively on dn\\_has\\_identity=1)",
+                label="tab:logged_only_results",
+            ),
+            encoding="utf-8",
+        )
     return out_path
 
 

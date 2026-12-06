@@ -59,9 +59,22 @@ class TestEndToEndPipeline(unittest.TestCase):
             seed=42,
             train_window_count=2,
         )
+        delay_evals, _ = run_chronological_strategy(
+            window_dfs=window_dfs,
+            feature_cols=cols,
+            target_col="isFraud",
+            strategy="sliding_window",
+            feature_mode="combined",
+            model_name="logistic_regression",
+            seed=42,
+            train_window_count=2,
+            label_delay_windows=1,
+        )
         self.assertEqual(len(static_evals), 3)
         self.assertEqual(len(slide_evals), 3)
         self.assertEqual(len(exp_evals), 3)
+        self.assertEqual(len(delay_evals), 2)
+        self.assertEqual(delay_evals[0].window_id, 4)
         self.assertEqual(static_evals[-1].retrain_count, 1)
         self.assertEqual(slide_evals[-1].retrain_count, 3)
         self.assertEqual(exp_evals[-1].retrain_count, 3)
