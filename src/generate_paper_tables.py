@@ -38,7 +38,12 @@ def format_summary_latex(
         lat_raw = r.get("single_tx_latency_ms_mean", r.get("latency_ms_mean"))
         lat_cell = f"{float(lat_raw):.4f}"
         p_raw = r.get("holm_p_vs_tx_only", r.get("wilcoxon_p_vs_tx_only"))
-        p_cell = "--" if pd.isna(p_raw) else f"{float(p_raw):.4f}"
+        if pd.isna(p_raw):
+            p_cell = "--"
+        elif float(p_raw) < 1e-4:
+            p_cell = r"$<10^{-4}$"
+        else:
+            p_cell = f"{float(p_raw):.4f}"
         lines.append(
             f"{strat} & {mode} & {model} & {pr_cell} & {id_cell} & {mcc_cell} & {lat_cell} & {p_cell} \\\\"
         )
