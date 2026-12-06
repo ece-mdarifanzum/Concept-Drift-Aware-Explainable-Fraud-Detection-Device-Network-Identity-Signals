@@ -1,0 +1,32 @@
+\begin{table*}[t]
+\centering
+\caption{Dedicated Identity-Logged Cohort Models (Trained and Evaluated Exclusively on dn\_has\_identity=1)}
+\label{tab:logged_only_results}
+\scriptsize
+\renewcommand{\arraystretch}{0.88}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llcccccc}
+\toprule
+Strategy & Feature Mode & Model & PR-AUC ($\mu \pm \sigma$) & ID-Logged PR & MCC ($\mu \pm \sigma$) & 1-Tx (ms) & $p_{\text{Holm}}$ vs. Tx \\
+\midrule
+expanding\_window & combined & lightgbm & 0.7451 $\pm$ 0.0446 & 0.7451 & 0.6777 $\pm$ 0.0292 & 2.9713 & 0.0165 \\
+expanding\_window & transaction\_only & lightgbm & 0.7411 $\pm$ 0.0478 & 0.7411 & 0.6695 $\pm$ 0.0321 & 2.2874 & -- \\
+sliding\_window & combined & lightgbm & 0.7389 $\pm$ 0.0502 & 0.7389 & 0.6719 $\pm$ 0.0318 & 2.7137 & 0.0108 \\
+expanding\_window & combined & xgboost & 0.7336 $\pm$ 0.0491 & 0.7336 & 0.6574 $\pm$ 0.0317 & 0.4890 & 0.0012 \\
+sliding\_window & transaction\_only & lightgbm & 0.7336 $\pm$ 0.0521 & 0.7336 & 0.6680 $\pm$ 0.0306 & 2.2093 & -- \\
+static & combined & lightgbm & 0.7284 $\pm$ 0.0478 & 0.7284 & 0.6511 $\pm$ 0.0336 & 2.3310 & 0.0047 \\
+sliding\_window & combined & xgboost & 0.7277 $\pm$ 0.0485 & 0.7277 & 0.6570 $\pm$ 0.0315 & 0.4866 & 0.0287 \\
+expanding\_window & transaction\_only & xgboost & 0.7267 $\pm$ 0.0524 & 0.7267 & 0.6520 $\pm$ 0.0370 & 0.4875 & -- \\
+sliding\_window & transaction\_only & xgboost & 0.7233 $\pm$ 0.0522 & 0.7233 & 0.6557 $\pm$ 0.0368 & 0.4815 & -- \\
+static & transaction\_only & lightgbm & 0.7232 $\pm$ 0.0491 & 0.7232 & 0.6460 $\pm$ 0.0302 & 1.9712 & -- \\
+static & combined & xgboost & 0.7146 $\pm$ 0.0448 & 0.7146 & 0.6299 $\pm$ 0.0324 & 0.4993 & 0.0008 \\
+static & transaction\_only & xgboost & 0.7073 $\pm$ 0.0482 & 0.7073 & 0.6263 $\pm$ 0.0333 & 0.4818 & -- \\
+expanding\_window & device\_network\_only & lightgbm & 0.3147 $\pm$ 0.0439 & 0.3147 & 0.2254 $\pm$ 0.0562 & 1.5912 & -- \\
+expanding\_window & device\_network\_only & xgboost & 0.3061 $\pm$ 0.0472 & 0.3061 & 0.2164 $\pm$ 0.0579 & 0.4891 & -- \\
+sliding\_window & device\_network\_only & lightgbm & 0.2895 $\pm$ 0.0344 & 0.2895 & 0.2063 $\pm$ 0.0395 & 1.5905 & -- \\
+sliding\_window & device\_network\_only & xgboost & 0.2856 $\pm$ 0.0423 & 0.2856 & 0.2082 $\pm$ 0.0527 & 0.4863 & -- \\
+static & device\_network\_only & lightgbm & 0.2710 $\pm$ 0.0380 & 0.2710 & 0.1293 $\pm$ 0.0469 & 1.3425 & -- \\
+static & device\_network\_only & xgboost & 0.2476 $\pm$ 0.0267 & 0.2476 & 0.1013 $\pm$ 0.0468 & 0.4769 & -- \\
+\bottomrule
+\end{tabular}
+\end{table*}
